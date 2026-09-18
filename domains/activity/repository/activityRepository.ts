@@ -67,23 +67,24 @@ export class SupabaseActivityRepository implements IActivityRepository {
         ? uuidRegex.test(input.entityId)
         : false;
       const isActorUuid = input.actorId ? uuidRegex.test(input.actorId) : false;
+      const entityVal = input.entity || "general";
 
       const payload: Record<string, any> = {
         org_id: input.orgId,
         actor_id: isActorUuid ? input.actorId : null,
         action: input.action,
-        entity: input.entity,
+        entity: entityVal,
+        entity_type: entityVal,
         entity_id: isEntityUuid ? input.entityId : null,
         diff: input.diff || null,
       };
 
-      // Idempotency check: Look for the exact same action/entity/actor within the last 1 second with matching diff
+      // Idempotency check: Look for the exact same action/actor within the last 1 second with matching diff
       const oneSecondAgo = new Date(Date.now() - 1000).toISOString();
       const { data: recentLogs } = await (client.from("activity_logs") as any)
         .select("id, diff")
         .eq("org_id", payload.org_id)
         .eq("action", payload.action)
-        .eq("entity", payload.entity)
         .eq("actor_id", payload.actor_id)
         .eq("entity_id", payload.entity_id)
         .gte("created_at", oneSecondAgo)
@@ -94,9 +95,33 @@ export class SupabaseActivityRepository implements IActivityRepository {
         return true;
       }
 
-      const { error } = await (client.from("activity_logs") as any).insert(
+      let { error } = await (client.from("activity_logs") as any).insert(
         payload
       );
+
+      // If schema cache indicates entity or entity_type column does not exist, adapt payload and retry
+      if (
+        error &&
+        (error.message?.includes("schema cache") ||
+          error.message?.includes("column"))
+      ) {
+        const adaptedPayload = { ...payload };
+        if (
+          error.message.includes("'entity_type'") ||
+          error.message.includes('"entity_type"')
+        ) {
+          delete adaptedPayload.entity_type;
+        } else if (
+          error.message.includes("'entity'") ||
+          error.message.includes('"entity"')
+        ) {
+          delete adaptedPayload.entity;
+        }
+        const { error: retrySchemaErr } = await (
+          client.from("activity_logs") as any
+        ).insert(adaptedPayload);
+        error = retrySchemaErr;
+      }
 
       if (error) {
         // Fallback with user client if admin client had an issue
@@ -104,15 +129,18 @@ export class SupabaseActivityRepository implements IActivityRepository {
           const userClient = this.getClient();
           const { error: userErr } = await (userClient.from("activity_logs") as any).insert(payload);
           if (!userErr) return true;
-        } catch {}
+        } catch { }
 
         if (
           error.message?.includes("column") ||
-          error.message?.includes("schema cache")
+          error.message?.includes("schema cache") ||
+          error.message?.includes("not-null")
         ) {
           const minimalPayload: any = {
             org_id: input.orgId,
             action: input.action,
+            entity: entityVal,
+            entity_type: entityVal,
           };
           if (isActorUuid) minimalPayload.actor_id = input.actorId;
           try {
@@ -120,7 +148,7 @@ export class SupabaseActivityRepository implements IActivityRepository {
               client.from("activity_logs") as any
             ).insert(minimalPayload);
             if (!retryErr) return true;
-          } catch {}
+          } catch { }
         }
         console.warn("[Audit Log Insert Warning]", error.message);
         return false;
@@ -200,6 +228,7 @@ export class SupabaseActivityRepository implements IActivityRepository {
           actor_id: p.id,
           action: logItem.action,
           entity: "profiles",
+          entity_type: "profiles",
           entity_id: p.id,
           diff: logItem.diff,
           created_at: logItem.createdAt,
@@ -220,10 +249,10 @@ export class SupabaseActivityRepository implements IActivityRepository {
           t.created_by && profileMap.has(t.created_by)
             ? profileMap.get(t.created_by)!
             : {
-                id: t.created_by || "system",
-                fullName: "Admin User",
-                avatarUrl: null,
-              };
+              id: t.created_by || "system",
+              fullName: "Admin User",
+              avatarUrl: null,
+            };
 
         // Task created event
         const taskCreatedLog: ActivityLog = {
@@ -247,6 +276,7 @@ export class SupabaseActivityRepository implements IActivityRepository {
           actor_id: t.created_by || null,
           action: "task.created",
           entity: "tasks",
+          entity_type: "tasks",
           entity_id: t.id,
           diff: taskCreatedLog.diff,
           created_at: taskCreatedLog.createdAt,
@@ -274,6 +304,7 @@ export class SupabaseActivityRepository implements IActivityRepository {
             actor_id: t.created_by || null,
             action: "task.status_changed",
             entity: "tasks",
+            entity_type: "tasks",
             entity_id: t.id,
             diff: taskStatusLog.diff,
             created_at: taskStatusLog.createdAt,
@@ -295,10 +326,10 @@ export class SupabaseActivityRepository implements IActivityRepository {
               c.user_id && profileMap.has(c.user_id)
                 ? profileMap.get(c.user_id)!
                 : {
-                    id: c.user_id || "system",
-                    fullName: "Team Member",
-                    avatarUrl: null,
-                  };
+                  id: c.user_id || "system",
+                  fullName: "Team Member",
+                  avatarUrl: null,
+                };
 
             const commentLog: ActivityLog = {
               id: `backfill-comm-${c.id}`,
@@ -320,6 +351,7 @@ export class SupabaseActivityRepository implements IActivityRepository {
               actor_id: c.user_id || null,
               action: "comment.created",
               entity: "task_comments",
+              entity_type: "task_comments",
               entity_id: c.id,
               diff: commentLog.diff,
               created_at: commentLog.createdAt,
@@ -343,10 +375,10 @@ export class SupabaseActivityRepository implements IActivityRepository {
               att.uploaded_by && profileMap.has(att.uploaded_by)
                 ? profileMap.get(att.uploaded_by)!
                 : {
-                    id: att.uploaded_by || "system",
-                    fullName: "Team Member",
-                    avatarUrl: null,
-                  };
+                  id: att.uploaded_by || "system",
+                  fullName: "Team Member",
+                  avatarUrl: null,
+                };
 
             const attLog: ActivityLog = {
               id: `backfill-att-${att.id}`,
@@ -371,6 +403,7 @@ export class SupabaseActivityRepository implements IActivityRepository {
               actor_id: att.uploaded_by || null,
               action: "attachment.uploaded",
               entity: "task_attachments",
+              entity_type: "task_attachments",
               entity_id: att.id,
               diff: attLog.diff,
               created_at: attLog.createdAt,
@@ -402,6 +435,7 @@ export class SupabaseActivityRepository implements IActivityRepository {
           actor_id: null,
           action: "org.updated",
           entity: "organizations",
+          entity_type: "organizations",
           entity_id: orgId,
           diff: initLog.diff,
           created_at: initLog.createdAt,
@@ -443,12 +477,9 @@ export class SupabaseActivityRepository implements IActivityRepository {
     try {
       const client = this.getClient();
 
-      // Query raw activity_logs directly without fragile schema join
+      // Query raw activity_logs directly with select("*") to be agnostic of entity / entity_type schema variations
       let query = (client.from("activity_logs") as any)
-        .select(
-          "id, org_id, actor_id, action, entity, entity_id, diff, created_at",
-          { count: "exact" }
-        )
+        .select("*", { count: "exact" })
         .eq("org_id", orgId)
         .order("created_at", { ascending: false });
 
@@ -459,30 +490,54 @@ export class SupabaseActivityRepository implements IActivityRepository {
       const to = from + filters.limit - 1;
       let { data: rawLogs, count, error } = await query.range(from, to);
 
+      // If entity filter failed due to column name in schema cache, try entity_type
+      if (error && filters.entity && (error.message?.includes("schema cache") || error.message?.includes("column"))) {
+        query = (client.from("activity_logs") as any)
+          .select("*", { count: "exact" })
+          .eq("org_id", orgId)
+          .eq("entity_type", filters.entity)
+          .order("created_at", { ascending: false });
+        if (filters.action) query = query.eq("action", filters.action);
+        const retry = await query.range(from, to);
+        rawLogs = retry.data;
+        count = retry.count;
+        error = retry.error;
+      }
+
       // Resilient fallback with admin client to bypass RLS transient issues
       if (error || !rawLogs || rawLogs.length === 0) {
         try {
           const adminClient = createAdminClient();
           let adminQuery = (adminClient.from("activity_logs") as any)
-            .select(
-              "id, org_id, actor_id, action, entity, entity_id, diff, created_at",
-              { count: "exact" }
-            )
+            .select("*", { count: "exact" })
             .eq("org_id", orgId)
             .order("created_at", { ascending: false });
 
           if (filters.entity) adminQuery = adminQuery.eq("entity", filters.entity);
           if (filters.action) adminQuery = adminQuery.eq("action", filters.action);
 
-          const { data: adminLogs, count: adminCount, error: adminErr } =
+          let { data: adminLogs, count: adminCount, error: adminErr } =
             await adminQuery.range(from, to);
+
+          if (adminErr && filters.entity && (adminErr.message?.includes("schema cache") || adminErr.message?.includes("column"))) {
+            adminQuery = (adminClient.from("activity_logs") as any)
+              .select("*", { count: "exact" })
+              .eq("org_id", orgId)
+              .eq("entity_type", filters.entity)
+              .order("created_at", { ascending: false });
+            if (filters.action) adminQuery = adminQuery.eq("action", filters.action);
+            const adminRetry = await adminQuery.range(from, to);
+            adminLogs = adminRetry.data;
+            adminCount = adminRetry.count;
+            adminErr = adminRetry.error;
+          }
 
           if (!adminErr && adminLogs && adminLogs.length > 0) {
             rawLogs = adminLogs;
             count = adminCount;
             error = null;
           }
-        } catch {}
+        } catch { }
       }
 
       if (error) {
@@ -496,7 +551,7 @@ export class SupabaseActivityRepository implements IActivityRepository {
             );
             return { logs: paginated, total: backfilled.length };
           }
-        } catch {}
+        } catch { }
         return { logs: [], total: 0 };
       }
 
@@ -553,16 +608,16 @@ export class SupabaseActivityRepository implements IActivityRepository {
         orgId: l.org_id,
         actorId: l.actor_id,
         action: l.action,
-        entity: l.entity,
+        entity: l.entity || l.entity_type || "general",
         entityId: l.entity_id,
         diff: l.diff,
         createdAt: l.created_at,
         actor: l.actor_id
           ? profileMap.get(l.actor_id) || {
-              id: l.actor_id,
-              fullName: "Team Member",
-              avatarUrl: null,
-            }
+            id: l.actor_id,
+            fullName: "Team Member",
+            avatarUrl: null,
+          }
           : { id: "system", fullName: "System", avatarUrl: null },
       }));
 
@@ -596,9 +651,7 @@ export class SupabaseActivityRepository implements IActivityRepository {
     try {
       const client = this.getClient();
       let query = (client.from("activity_logs") as any)
-        .select(
-          "id, org_id, actor_id, action, entity, entity_id, diff, created_at"
-        )
+        .select("*")
         .eq("org_id", orgId)
         .order("created_at", { ascending: false })
         .limit(1000);
@@ -606,7 +659,19 @@ export class SupabaseActivityRepository implements IActivityRepository {
       if (entity) query = query.eq("entity", entity);
       if (action) query = query.eq("action", action);
 
-      const { data: rawLogs, error } = await query;
+      let { data: rawLogs, error } = await query;
+      if (error && entity && (error.message?.includes("schema cache") || error.message?.includes("column"))) {
+        query = (client.from("activity_logs") as any)
+          .select("*")
+          .eq("org_id", orgId)
+          .eq("entity_type", entity)
+          .order("created_at", { ascending: false })
+          .limit(1000);
+        if (action) query = query.eq("action", action);
+        const retry = await query;
+        rawLogs = retry.data;
+        error = retry.error;
+      }
       if (error) {
         console.error("[getAllLogsForCsv Error]", error.message);
       }
@@ -650,16 +715,16 @@ export class SupabaseActivityRepository implements IActivityRepository {
         orgId: l.org_id,
         actorId: l.actor_id,
         action: l.action,
-        entity: l.entity,
+        entity: l.entity || l.entity_type || "general",
         entityId: l.entity_id,
         diff: l.diff,
         createdAt: l.created_at,
         actor: l.actor_id
           ? profileMap.get(l.actor_id) || {
-              id: l.actor_id,
-              fullName: "Team Member",
-              avatarUrl: null,
-            }
+            id: l.actor_id,
+            fullName: "Team Member",
+            avatarUrl: null,
+          }
           : { id: "system", fullName: "System", avatarUrl: null },
       }));
     } catch (err: any) {

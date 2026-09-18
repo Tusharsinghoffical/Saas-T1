@@ -87,16 +87,14 @@ const serverEnvSchema = z.object({
     .string()
     .optional()
     .default("1x0000000000000000000000000000000AA"),
-  GROQ_API_KEY: z.string().min(1, "GROQ_API_KEY is required for AI features"),
+  GROQ_API_KEY: z.string().optional().default(""),
   UPSTASH_REDIS_REST_URL: z.string().optional(),
   UPSTASH_REDIS_REST_TOKEN: z.string().optional(),
   CLOUDFLARE_R2_ACCESS_KEY_ID: z.string().optional(),
   CLOUDFLARE_R2_SECRET_ACCESS_KEY: z.string().optional(),
   CLOUDFLARE_R2_BUCKET: z.string().optional(),
   CLOUDFLARE_R2_ENDPOINT: z.string().optional(),
-  RESEND_API_KEY: z
-    .string()
-    .min(1, "RESEND_API_KEY is required for transactional emails"),
+  RESEND_API_KEY: z.string().optional().default(""),
   EMAIL_FROM: z
     .string()
     .optional()

@@ -265,15 +265,19 @@ create table if not exists public.activity_logs (
   org_id uuid references public.organizations(id) on delete cascade,
   actor_id uuid references public.profiles(id) on delete set null,
   action text not null,
-  entity text not null,
+  entity text not null default 'general',
+  entity_type text default 'general',
   entity_id uuid,
   diff jsonb,
   created_at timestamptz default now()
 );
 
--- Ensure columns exist on pre-existing activity_logs table
+-- Ensure columns exist and handle legacy entity_type constraints on pre-existing activity_logs table
 alter table public.activity_logs add column if not exists action text;
 alter table public.activity_logs add column if not exists entity text default 'tasks';
+alter table public.activity_logs add column if not exists entity_type text default 'tasks';
+alter table public.activity_logs alter column entity drop not null;
+alter table public.activity_logs alter column entity_type drop not null;
 alter table public.activity_logs add column if not exists entity_id uuid;
 alter table public.activity_logs add column if not exists diff jsonb;
 
