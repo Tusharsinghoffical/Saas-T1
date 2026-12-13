@@ -29,26 +29,32 @@ export interface R2MediaAdapter {
 }
 
 const SUPABASE_EPHEMERAL_BUCKET = "ephemeral-media";
-let ensureSupabaseBucketPromise: Promise<void> | null = null;
+let ephemeralBucketVerified = false;
 
 async function ensureSupabaseEphemeralBucket(): Promise<void> {
-  if (!ensureSupabaseBucketPromise) {
-    ensureSupabaseBucketPromise = (async () => {
-      const admin = createAdminClient();
-      const { error: getErr } = await admin.storage.getBucket(SUPABASE_EPHEMERAL_BUCKET);
-      if (!getErr) return;
-      const { error: createErr } = await admin.storage.createBucket(SUPABASE_EPHEMERAL_BUCKET, {
-        public: false,
-        fileSizeLimit: EPHEMERAL_MAX_SIZE_BYTES,
-        allowedMimeTypes: [...ALLOWED_EPHEMERAL_MIME_TYPES],
-      });
-      if (createErr && !createErr.message?.toLowerCase().includes("already exists")) {
-        ensureSupabaseBucketPromise = null;
-        throw new ValidationError(`Could not initialize ephemeral media bucket: ${createErr.message}`);
-      }
-    })();
+  if (ephemeralBucketVerified) return;
+  try {
+    const admin = createAdminClient();
+    const { error: getErr } = await admin.storage.getBucket(SUPABASE_EPHEMERAL_BUCKET);
+    if (!getErr) {
+      ephemeralBucketVerified = true;
+      return;
+    }
+    const { error: createErr } = await admin.storage.createBucket(SUPABASE_EPHEMERAL_BUCKET, {
+      public: false,
+      fileSizeLimit: EPHEMERAL_MAX_SIZE_BYTES,
+      allowedMimeTypes: [...ALLOWED_EPHEMERAL_MIME_TYPES],
+    });
+    if (createErr && !createErr.message?.toLowerCase().includes("already exists")) {
+      throw new ValidationError(`Could not initialize ephemeral media bucket: ${createErr.message}`);
+    }
+    ephemeralBucketVerified = true;
+  } catch (err) {
+    if (err instanceof ValidationError) throw err;
+    throw new ValidationError(
+      `Could not verify ephemeral media storage: ${(err as Error)?.message || "storage unreachable"}`
+    );
   }
-  return ensureSupabaseBucketPromise;
 }
 
 function createSupabaseMediaAdapter(): R2MediaAdapter {
@@ -76,25 +82,37 @@ function createSupabaseMediaAdapter(): R2MediaAdapter {
 
   return {
     getPresignedPutUrl: async (key) => {
-      await ensureSupabaseEphemeralBucket();
-      const admin = createAdminClient();
-      const { data, error } = await admin.storage
-        .from(SUPABASE_EPHEMERAL_BUCKET)
-        .createSignedUploadUrl(key, { upsert: true });
-      if (error || !data?.signedUrl) {
-        throw new ValidationError(`Failed to prepare upload URL: ${error?.message || "unknown error"}`);
+      try {
+        await ensureSupabaseEphemeralBucket();
+        const admin = createAdminClient();
+        const { data, error } = await admin.storage
+          .from(SUPABASE_EPHEMERAL_BUCKET)
+          .createSignedUploadUrl(key, { upsert: true });
+        if (error || !data?.signedUrl) {
+          throw new ValidationError(`Failed to prepare upload URL: ${error?.message || "unknown error"}`);
+        }
+        return { uploadUrl: data.signedUrl, fileUrl: key };
+      } catch (err) {
+        if (err instanceof ValidationError) throw err;
+        throw new ValidationError(
+          `Failed to prepare media upload URL: ${(err as Error)?.message || "storage error"}`
+        );
       }
-      return { uploadUrl: data.signedUrl, fileUrl: key };
     },
     getPresignedGetUrl: async (key, expiresInSeconds) => {
-      const admin = createAdminClient();
-      const { data, error } = await admin.storage
-        .from(SUPABASE_EPHEMERAL_BUCKET)
-        .createSignedUrl(key, expiresInSeconds);
-      if (error || !data?.signedUrl) {
+      try {
+        const admin = createAdminClient();
+        const { data, error } = await admin.storage
+          .from(SUPABASE_EPHEMERAL_BUCKET)
+          .createSignedUrl(key, expiresInSeconds);
+        if (error || !data?.signedUrl) {
+          throw new NotFoundError("Ephemeral media object is no longer available.");
+        }
+        return data.signedUrl;
+      } catch (err) {
+        if (err instanceof NotFoundError) throw err;
         throw new NotFoundError("Ephemeral media object is no longer available.");
       }
-      return data.signedUrl;
     },
     deleteObject: async (key) => {
       try {
@@ -160,7 +178,7 @@ export async function startHuddleUseCase(
     entity: "huddles",
     entityId: huddle.id,
     diff: { channelId: huddle.channelId },
-  });
+  }).catch(() => false);
   return huddle;
 }
 
@@ -192,7 +210,7 @@ export async function updateHuddleParticipationUseCase(
     action: "huddle.ended",
     entity: "huddles",
     entityId: huddle.id,
-  });
+  }).catch(() => false);
   return { status: "ended", huddleId: huddle.id };
 }
 
@@ -264,7 +282,7 @@ export async function createClipUploadUseCase(
     entity: "ephemeral_media",
     entityId: clip.id,
     diff: { mimeType: clip.mimeType, durationSec: clip.durationSec, expiresAt: clip.expiresAt },
-  });
+  }).catch(() => false);
 
   return { clip, uploadUrl };
 }

@@ -302,12 +302,14 @@ export class SupabaseMediaRepository implements IMediaRepository {
   async verifyChannelInOrg(channelId: string, orgId: string, userId: string): Promise<boolean> {
     const admin = createAdminClient();
     const { data: channel } = await (admin.from("channels") as any)
-      .select("id, org_id, is_private")
+      .select("id, org_id, channel_type")
       .eq("id", channelId)
       .eq("org_id", orgId)
       .maybeSingle();
     if (!channel) return false;
-    if (!channel.is_private) return true;
+    const isRestricted =
+      channel.channel_type === "private" || channel.channel_type === "dm";
+    if (!isRestricted) return true;
     const { data: member } = await (admin.from("channel_members") as any)
       .select("user_id")
       .eq("channel_id", channelId)

@@ -304,6 +304,11 @@ export function HuddlesClipsPanel({
         setFeatureDisabled(true);
       } else {
         setFeatureDisabled(false);
+        if (!hRes.ok && hRes.status !== 401 && hRes.status !== 403) {
+          setErrorMsg(hJson?.error || "Failed to load active calls.");
+        } else if (!cRes.ok && cRes.status !== 401 && cRes.status !== 403) {
+          setErrorMsg(cJson?.error || "Failed to load ephemeral clips.");
+        }
         const activeList: Huddle[] = Array.isArray(hJson.data) ? hJson.data : [];
         setHuddles(activeList);
         // If our active huddle disappeared because someone else ended it, tear down WebRTC cleanly
@@ -651,10 +656,20 @@ export function HuddlesClipsPanel({
       return;
     }
 
-    const chosenChannelId =
+    let chosenChannelId =
       targetType === "channel" && targetChannelId.trim() ? targetChannelId.trim() : null;
-    const chosenDmId =
+    let chosenDmId =
       targetType === "dm" && targetDmUserId.trim() ? targetDmUserId.trim() : null;
+
+    if (!chosenChannelId && !chosenDmId) {
+      if (targetType === "channel" && channels.length > 0) {
+        chosenChannelId = channels[0].id;
+      } else if (members.length > 0) {
+        chosenDmId = members[0].id;
+      } else if (currentUserId) {
+        chosenDmId = currentUserId;
+      }
+    }
 
     if (!chosenChannelId && !chosenDmId) {
       setErrorMsg(
