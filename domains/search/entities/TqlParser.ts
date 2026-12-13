@@ -316,6 +316,8 @@ export interface TqlMatchableTask {
   projectKey?: string | null;
   projectId?: string | null;
   sprintId?: string | null;
+  teamId?: string | null;
+  createdBy?: string | null;
   assigneeIds?: string[];
   labelNames?: string[];
   storyPoints?: number | null;

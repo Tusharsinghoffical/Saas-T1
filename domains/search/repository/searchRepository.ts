@@ -1,7 +1,4 @@
-import {
-  createServerDbClient,
-  createClient,
-} from "@/infrastructure/supabase/supabaseServer";
+import { createServerDbClient } from "@/infrastructure/supabase/supabaseServer";
 import {
   FilterSubscription,
   RecentSearch,
@@ -9,6 +6,7 @@ import {
   SavedFilter,
   SearchHit,
   SearchScope,
+  SearchUserScope,
 } from "../entities/SearchTypes";
 import { TqlMatchableTask } from "../entities/TqlParser";
 
@@ -17,9 +15,14 @@ export interface ISearchRepository {
     orgId: string,
     queryText: string,
     scope: SearchScope,
-    limit: number
+    limit: number,
+    userScope?: SearchUserScope
   ): Promise<SearchHit[]>;
-  listOrgTasksForTql(orgId: string, limit?: number): Promise<TqlMatchableTask[]>;
+  listOrgTasksForTql(
+    orgId: string,
+    limit?: number,
+    userScope?: SearchUserScope
+  ): Promise<TqlMatchableTask[]>;
   listSavedFilters(orgId: string, userId: string): Promise<SavedFilter[]>;
   getSavedFilterById(filterId: string, orgId: string): Promise<SavedFilter | null>;
   saveFilter(input: {
@@ -78,29 +81,183 @@ function mapSub(r: any): FilterSubscription {
   };
 }
 
+interface ResolvedVisibility {
+  isAdmin: boolean;
+  isManager: boolean;
+  userId: string;
+  assignedTaskIds: Set<string>;
+  managedTeamIds: Set<string>;
+  visibleProjectIds: Set<string> | null;
+  publicSpaceIds: Set<string>;
+  visibleChannelIds: Set<string>;
+  isTaskVisible: (t: {
+    id: string;
+    created_by?: string | null;
+    team_id?: string | null;
+    project_id?: string | null;
+  }) => boolean;
+}
+
+async function resolveUserVisibility(
+  db: any,
+  orgId: string,
+  userScope?: SearchUserScope
+): Promise<ResolvedVisibility | null> {
+  if (!userScope?.userId) return null;
+  const { userId, role } = userScope;
+  const isAdmin = role === "admin";
+  const isManager = role === "manager";
+
+  const [
+    assigneesRes,
+    projMembersRes,
+    chanMembersRes,
+    profileRes,
+    teamsRes,
+    projectsRes,
+    spacesRes,
+    channelsRes,
+  ] = await Promise.all([
+    db.from("task_assignees").select("task_id").eq("user_id", userId),
+    db.from("project_members").select("project_id").eq("org_id", orgId).eq("user_id", userId),
+    db.from("channel_members").select("channel_id").eq("org_id", orgId).eq("user_id", userId),
+    db.from("profiles").select("team_id").eq("id", userId).maybeSingle(),
+    db.from("teams").select("id").eq("org_id", orgId).eq("manager_id", userId),
+    db.from("projects").select("id, lead_user_id, created_by, team_id").eq("org_id", orgId).is("deleted_at", null),
+    db.from("doc_spaces").select("id, is_private").eq("org_id", orgId).is("deleted_at", null),
+    db.from("chat_channels").select("id, channel_type").eq("org_id", orgId).is("deleted_at", null),
+  ]);
+
+  const assignedTaskIds = new Set<string>(
+    (assigneesRes.data || []).map((r: any) => r.task_id).filter(Boolean)
+  );
+  const projectMemberIds = new Set<string>(
+    (projMembersRes.data || []).map((r: any) => r.project_id).filter(Boolean)
+  );
+  const visibleChannelIds = new Set<string>(
+    (chanMembersRes.data || []).map((r: any) => r.channel_id).filter(Boolean)
+  );
+  for (const ch of channelsRes.data || []) {
+    if (ch.channel_type === "public" || (isAdmin && ch.channel_type !== "dm" && ch.channel_type !== "group_dm")) {
+      visibleChannelIds.add(ch.id);
+    }
+  }
+
+  const publicSpaceIds = new Set<string>(
+    (spacesRes.data || []).filter((s: any) => !s.is_private).map((s: any) => s.id)
+  );
+
+  const managedTeamIds = new Set<string>();
+  if (profileRes.data?.team_id) managedTeamIds.add(profileRes.data.team_id);
+  for (const tm of teamsRes.data || []) {
+    if (tm.id) managedTeamIds.add(tm.id);
+  }
+
+  // Also include projects where employee has an assigned task
+  if (!isAdmin && assignedTaskIds.size > 0) {
+    const { data: assignedTaskRows } = await db
+      .from("tasks")
+      .select("project_id")
+      .eq("org_id", orgId)
+      .in("id", Array.from(assignedTaskIds))
+      .is("deleted_at", null);
+    for (const tr of assignedTaskRows || []) {
+      if (tr.project_id) projectMemberIds.add(tr.project_id);
+    }
+  }
+
+  let visibleProjectIds: Set<string> | null = null;
+  if (!isAdmin) {
+    visibleProjectIds = new Set<string>(projectMemberIds);
+    for (const p of projectsRes.data || []) {
+      if (
+        p.lead_user_id === userId ||
+        p.created_by === userId ||
+        (isManager && p.team_id && managedTeamIds.has(p.team_id))
+      ) {
+        visibleProjectIds.add(p.id);
+      }
+    }
+  }
+
+  const isTaskVisible = (t: {
+    id: string;
+    created_by?: string | null;
+    team_id?: string | null;
+    project_id?: string | null;
+  }) => {
+    if (isAdmin) return true;
+    if (assignedTaskIds.has(t.id) || t.created_by === userId) return true;
+    if (isManager) {
+      if (t.team_id && managedTeamIds.has(t.team_id)) return true;
+      if (t.project_id && visibleProjectIds?.has(t.project_id)) return true;
+    }
+    return false;
+  };
+
+  return {
+    isAdmin,
+    isManager,
+    userId,
+    assignedTaskIds,
+    managedTeamIds,
+    visibleProjectIds,
+    publicSpaceIds,
+    visibleChannelIds,
+    isTaskVisible,
+  };
+}
+
 export class SupabaseSearchRepository implements ISearchRepository {
   async searchFts(
     orgId: string,
     queryText: string,
     scope: SearchScope,
-    limit: number
+    limit: number,
+    userScope?: SearchUserScope
   ): Promise<SearchHit[]> {
-    const supabase = createClient();
+    const db = createServerDbClient() as any;
+    const vis = await resolveUserVisibility(db, orgId, userScope);
     const hits: SearchHit[] = [];
-    const perSourceLimit = Math.max(5, Math.min(limit, 25));
+    const perSourceLimit = Math.max(8, Math.min(limit * 2, 50));
     const q = queryText.trim();
-    if (!q) return [];
 
     if (scope === "all" || scope === "tasks") {
-      const { data: taskRows } = await (supabase as any)
-        .from("tasks")
-        .select("id, title, issue_key, status, priority, project_id, updated_at")
-        .eq("org_id", orgId)
-        .is("deleted_at", null)
-        .textSearch("search_vector", q, { type: "websearch", config: "english" })
-        .limit(perSourceLimit);
+      let taskRows: any[] = [];
+      if (q) {
+        const { data: ftsRows } = await db
+          .from("tasks")
+          .select("id, title, issue_key, status, priority, project_id, team_id, created_by, updated_at")
+          .eq("org_id", orgId)
+          .is("deleted_at", null)
+          .textSearch("search_vector", q, { type: "websearch", config: "english" })
+          .limit(perSourceLimit);
+        taskRows = ftsRows || [];
 
-      for (const r of taskRows || []) {
+        if (taskRows.length === 0) {
+          const { data: ilikeRows } = await db
+            .from("tasks")
+            .select("id, title, issue_key, status, priority, project_id, team_id, created_by, updated_at")
+            .eq("org_id", orgId)
+            .is("deleted_at", null)
+            .or(`title.ilike.%${q}%,issue_key.ilike.%${q}%,description.ilike.%${q}%`)
+            .order("updated_at", { ascending: false })
+            .limit(perSourceLimit);
+          taskRows = ilikeRows || [];
+        }
+      } else {
+        const { data: recentTasks } = await db
+          .from("tasks")
+          .select("id, title, issue_key, status, priority, project_id, team_id, created_by, updated_at")
+          .eq("org_id", orgId)
+          .is("deleted_at", null)
+          .order("updated_at", { ascending: false })
+          .limit(perSourceLimit);
+        taskRows = recentTasks || [];
+      }
+
+      for (const r of taskRows) {
+        if (vis && !vis.isTaskVisible(r)) continue;
         hits.push({
           id: r.id,
           entityType: "task",
@@ -113,42 +270,19 @@ export class SupabaseSearchRepository implements ISearchRepository {
           updatedAt: r.updated_at,
         });
       }
-
-      // Fallback partial match on issue_key or title if websearch yielded 0 (e.g. prefix typing)
-      if (!taskRows || taskRows.length === 0) {
-        const { data: ilikeRows } = await (supabase as any)
-          .from("tasks")
-          .select("id, title, issue_key, status, priority, project_id, updated_at")
-          .eq("org_id", orgId)
-          .is("deleted_at", null)
-          .or(`title.ilike.%${q}%,issue_key.ilike.%${q}%`)
-          .limit(perSourceLimit);
-        for (const r of ilikeRows || []) {
-          hits.push({
-            id: r.id,
-            entityType: "task",
-            title: r.title,
-            issueKey: r.issue_key ?? null,
-            status: r.status,
-            priority: r.priority,
-            projectId: r.project_id ?? null,
-            taskId: r.id,
-            updatedAt: r.updated_at,
-          });
-        }
-      }
     }
 
     if (scope === "all" || scope === "projects") {
-      const { data: projRows } = await (supabase as any)
+      let projQuery = db
         .from("projects")
         .select("id, key, name, description, updated_at")
         .eq("org_id", orgId)
-        .is("deleted_at", null)
-        .or(`name.ilike.%${q}%,key.ilike.%${q}%`)
-        .limit(perSourceLimit);
+        .is("deleted_at", null);
+      if (q) projQuery = projQuery.or(`name.ilike.%${q}%,key.ilike.%${q}%`);
+      const { data: projRows } = await projQuery.order("updated_at", { ascending: false }).limit(perSourceLimit);
 
       for (const p of projRows || []) {
+        if (vis && !vis.isAdmin && !vis.visibleProjectIds?.has(p.id)) continue;
         hits.push({
           id: p.id,
           entityType: "project",
@@ -161,15 +295,21 @@ export class SupabaseSearchRepository implements ISearchRepository {
     }
 
     if (scope === "all" || scope === "comments") {
-      const { data: commentRows } = await (supabase as any)
+      let cmtQuery = db
         .from("task_comments")
-        .select("id, task_id, body, created_at, tasks!inner(org_id, title, issue_key, deleted_at)")
+        .select("id, task_id, body, created_at, tasks!inner(id, org_id, title, issue_key, project_id, team_id, created_by, deleted_at)")
         .eq("tasks.org_id", orgId)
-        .is("tasks.deleted_at", null)
-        .ilike("body", `%${q}%`)
-        .limit(perSourceLimit);
+        .is("tasks.deleted_at", null);
+      if (q) cmtQuery = cmtQuery.ilike("body", `%${q}%`);
+      const { data: commentRows } = await cmtQuery.order("created_at", { ascending: false }).limit(perSourceLimit);
 
       for (const c of commentRows || []) {
+        if (vis && !vis.isTaskVisible({
+          id: c.task_id,
+          created_by: c.tasks?.created_by,
+          team_id: c.tasks?.team_id,
+          project_id: c.tasks?.project_id,
+        })) continue;
         hits.push({
           id: c.id,
           entityType: "comment",
@@ -183,15 +323,21 @@ export class SupabaseSearchRepository implements ISearchRepository {
     }
 
     if (scope === "all" || scope === "files") {
-      const { data: fileRows } = await (supabase as any)
+      let fileQuery = db
         .from("task_attachments")
-        .select("id, task_id, file_name, created_at, tasks!inner(org_id, title, issue_key, deleted_at)")
+        .select("id, task_id, file_name, created_at, tasks!inner(id, org_id, title, issue_key, project_id, team_id, created_by, deleted_at)")
         .eq("tasks.org_id", orgId)
-        .is("tasks.deleted_at", null)
-        .ilike("file_name", `%${q}%`)
-        .limit(perSourceLimit);
+        .is("tasks.deleted_at", null);
+      if (q) fileQuery = fileQuery.ilike("file_name", `%${q}%`);
+      const { data: fileRows } = await fileQuery.order("created_at", { ascending: false }).limit(perSourceLimit);
 
       for (const f of fileRows || []) {
+        if (vis && !vis.isTaskVisible({
+          id: f.task_id,
+          created_by: f.tasks?.created_by,
+          team_id: f.tasks?.team_id,
+          project_id: f.tasks?.project_id,
+        })) continue;
         hits.push({
           id: f.id,
           entityType: "file",
@@ -205,41 +351,46 @@ export class SupabaseSearchRepository implements ISearchRepository {
     }
 
     if (scope === "all" || scope === "docs") {
-      const { data: docRows } = await (supabase as any)
+      let docQuery = db
         .from("doc_pages")
-        .select("id, space_id, title, content_markdown, updated_at")
+        .select("id, space_id, title, content_markdown, created_by, updated_at")
         .eq("org_id", orgId)
-        .is("deleted_at", null)
-        .or(`title.ilike.%${q}%,content_markdown.ilike.%${q}%`)
-        .limit(perSourceLimit);
+        .is("deleted_at", null);
+      if (q) docQuery = docQuery.or(`title.ilike.%${q}%,content_markdown.ilike.%${q}%`);
+      const { data: docRows } = await docQuery.order("updated_at", { ascending: false }).limit(perSourceLimit);
 
       for (const d of docRows || []) {
+        if (vis && !vis.isAdmin && !vis.publicSpaceIds.has(d.space_id) && d.created_by !== vis.userId) continue;
         hits.push({
           id: d.id,
           entityType: "doc",
           title: d.title || "Untitled Note",
           subtitle: (d.content_markdown || "").slice(0, 100) || "Team Doc",
+          spaceId: d.space_id,
+          pageId: d.id,
           updatedAt: d.updated_at,
         });
       }
     }
 
     if (scope === "all" || scope === "messages") {
-      const { data: msgRows } = await (supabase as any)
+      let msgQuery = db
         .from("messages")
         .select("id, channel_id, body, created_at")
         .eq("org_id", orgId)
-        .is("deleted_at", null)
-        .ilike("body", `%${q}%`)
-        .order("created_at", { ascending: false })
-        .limit(perSourceLimit);
+        .is("deleted_at", null);
+      if (q) msgQuery = msgQuery.ilike("body", `%${q}%`);
+      const { data: msgRows } = await msgQuery.order("created_at", { ascending: false }).limit(perSourceLimit);
 
       for (const m of msgRows || []) {
+        if (vis && !vis.visibleChannelIds.has(m.channel_id)) continue;
         hits.push({
           id: m.id,
           entityType: "message",
           title: (m.body || "").slice(0, 120),
           subtitle: "Team Chat message",
+          channelId: m.channel_id,
+          messageId: m.id,
           updatedAt: m.created_at,
         });
       }
@@ -250,14 +401,16 @@ export class SupabaseSearchRepository implements ISearchRepository {
 
   async listOrgTasksForTql(
     orgId: string,
-    limit: number = 500
+    limit: number = 500,
+    userScope?: SearchUserScope
   ): Promise<TqlMatchableTask[]> {
-    const admin = createServerDbClient();
-    const { data, error } = await (admin as any)
+    const admin = createServerDbClient() as any;
+    const vis = await resolveUserVisibility(admin, orgId, userScope);
+    const { data, error } = await admin
       .from("tasks")
       .select(
         `
-        id, title, description, status, priority, issue_type, issue_key, project_id, sprint_id, story_points, due_date, created_at,
+        id, title, description, status, priority, issue_type, issue_key, project_id, team_id, created_by, sprint_id, story_points, due_date, created_at,
         projects (key),
         task_assignees (user_id),
         task_labels (labels (name))
@@ -269,30 +422,34 @@ export class SupabaseSearchRepository implements ISearchRepository {
       .limit(limit);
 
     if (error) throw new Error(error.message);
-    return (data || []).map((r: any) => ({
-      id: r.id,
-      title: r.title,
-      description: r.description ?? null,
-      status: r.status,
-      priority: r.priority,
-      issueType: r.issue_type || "task",
-      issueKey: r.issue_key ?? null,
-      projectKey: r.projects?.key ?? null,
-      projectId: r.project_id ?? null,
-      sprintId: r.sprint_id ?? null,
-      storyPoints: r.story_points ?? null,
-      dueDate: r.due_date ?? null,
-      createdAt: r.created_at,
-      assigneeIds: (r.task_assignees || []).map((a: any) => a.user_id),
-      labelNames: (r.task_labels || [])
-        .map((tl: any) => tl.labels?.name)
-        .filter(Boolean),
-    }));
+    return (data || [])
+      .filter((r: any) => !vis || vis.isTaskVisible(r))
+      .map((r: any) => ({
+        id: r.id,
+        title: r.title,
+        description: r.description ?? null,
+        status: r.status,
+        priority: r.priority,
+        issueType: r.issue_type || "task",
+        issueKey: r.issue_key ?? null,
+        projectKey: r.projects?.key ?? null,
+        projectId: r.project_id ?? null,
+        sprintId: r.sprint_id ?? null,
+        teamId: r.team_id ?? null,
+        createdBy: r.created_by ?? null,
+        assigneeIds: (r.task_assignees || []).map((a: any) => a.user_id),
+        labelNames: (r.task_labels || [])
+          .map((tl: any) => tl.labels?.name)
+          .filter(Boolean),
+        storyPoints: r.story_points ?? null,
+        dueDate: r.due_date ?? null,
+        createdAt: r.created_at,
+      }));
   }
 
   async listSavedFilters(orgId: string, userId: string): Promise<SavedFilter[]> {
-    const supabase = createClient();
-    const { data, error } = await (supabase as any)
+    const db = createServerDbClient();
+    const { data, error } = await (db as any)
       .from("saved_filters")
       .select("*")
       .eq("org_id", orgId)
@@ -471,8 +628,8 @@ export class SupabaseSearchRepository implements ISearchRepository {
   }
 
   async listRecentSearches(orgId: string, userId: string): Promise<RecentSearch[]> {
-    const supabase = createClient();
-    const { data, error } = await (supabase as any)
+    const db = createServerDbClient();
+    const { data, error } = await (db as any)
       .from("recent_searches")
       .select("*")
       .eq("org_id", orgId)

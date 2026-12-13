@@ -104,16 +104,17 @@ export function SearchWorkspace({ role }: SearchWorkspaceProps) {
       setLoading(true);
       setError(null);
       try {
-        const useFts =
-          textVal.length > 0 &&
-          activeStatus === "all" &&
-          activePriority === "all";
+        const useFtsOrBrowse =
+          (activeScope !== "all" && activeScope !== "tasks") ||
+          (activeStatus === "all" && activePriority === "all");
 
         const params = new URLSearchParams({
           scope: activeScope,
           limit: "50",
-          ...(useFts
-            ? { q: textVal }
+          ...(useFtsOrBrowse
+            ? textVal
+              ? { q: textVal }
+              : {}
             : { tql: buildFilterExpression(textVal, activeStatus, activePriority) }),
         });
 
@@ -218,13 +219,23 @@ export function SearchWorkspace({ role }: SearchWorkspaceProps) {
   };
 
   const getHitLink = (hit: SearchHit): string => {
-    if (hit.entityType === "project" && hit.projectId) {
-      return `/${role}/projects/${hit.projectId}`;
+    if (hit.entityType === "project" && (hit.projectId || hit.id)) {
+      return `/${role}/projects/${hit.projectId || hit.id}`;
     }
-    if (hit.entityType === "doc") return `/${role}/docs`;
-    if (hit.entityType === "message") return `/${role}/chat`;
-    if (hit.projectId) return `/${role}/projects/${hit.projectId}`;
-    return `/${role}/dashboard`;
+    if (hit.entityType === "doc") {
+      const qs = new URLSearchParams();
+      if (hit.spaceId) qs.set("spaceId", hit.spaceId);
+      qs.set("pageId", hit.pageId || hit.id);
+      return `/${role}/docs?${qs.toString()}`;
+    }
+    if (hit.entityType === "message") {
+      const qs = new URLSearchParams();
+      if (hit.channelId) qs.set("channelId", hit.channelId);
+      qs.set("messageId", hit.messageId || hit.id);
+      return `/${role}/chat?${qs.toString()}`;
+    }
+    const tid = hit.taskId || hit.id;
+    return `/${role}/dashboard?taskId=${encodeURIComponent(tid)}`;
   };
 
   return (
@@ -244,8 +255,8 @@ export function SearchWorkspace({ role }: SearchWorkspaceProps) {
           {role === "admin"
             ? "Find any task, project, team note, chat message, or file across your company."
             : role === "manager"
-              ? "Search sprint tasks, projects, notes, and team discussions in one place."
-              : "Type a word to instantly find your tasks, projects, notes, or chat messages."}
+              ? "Find tasks, projects, notes, and chat channels assigned to you and your managed team."
+              : "Find only tasks assigned to you, projects you are part of, team notes, and your chat messages."}
         </p>
       </div>
 
@@ -381,7 +392,7 @@ export function SearchWorkspace({ role }: SearchWorkspaceProps) {
 
           {/* Results + Saved Searches */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-            <div className="lg:col-span-2 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3 shadow-sm">
+            <div className="lg:col-span-2 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-3 shadow-sm">
               <div className="flex items-center justify-between">
                 <h2 className="text-xs font-bold uppercase text-slate-500">
                   Results ({hits.length})

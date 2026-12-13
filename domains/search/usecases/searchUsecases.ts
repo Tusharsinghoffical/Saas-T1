@@ -34,6 +34,7 @@ export async function executeGlobalSearchUseCase(
 
   const scope = input.scope || "all";
   const limit = Math.min(Math.max(input.limit || 25, 1), 100);
+  const userScope = { userId: context.userId, role: context.role };
   let hits: SearchHit[] = [];
 
   if (input.tql && input.tql.trim()) {
@@ -43,7 +44,7 @@ export async function executeGlobalSearchUseCase(
     } catch (err: any) {
       throw new ValidationError(err?.message || "Invalid TQL query syntax.");
     }
-    const orgTasks = await repo.listOrgTasksForTql(context.orgId, 500);
+    const orgTasks = await repo.listOrgTasksForTql(context.orgId, 500, userScope);
     const matched = orgTasks.filter((t) =>
       evaluateTqlMatch(ast, t, context.userId)
     );
@@ -62,11 +63,14 @@ export async function executeGlobalSearchUseCase(
     await repo
       .recordRecentSearch(context.orgId, context.userId, input.tql.trim(), scope)
       .catch(() => {});
-  } else if (input.q && input.q.trim()) {
-    hits = await repo.searchFts(context.orgId, input.q.trim(), scope, limit);
-    await repo
-      .recordRecentSearch(context.orgId, context.userId, input.q.trim(), scope)
-      .catch(() => {});
+  } else {
+    const cleanQ = (input.q || "").trim();
+    hits = await repo.searchFts(context.orgId, cleanQ, scope, limit, userScope);
+    if (cleanQ) {
+      await repo
+        .recordRecentSearch(context.orgId, context.userId, cleanQ, scope)
+        .catch(() => {});
+    }
   }
 
   const recentSearches = await repo.listRecentSearches(

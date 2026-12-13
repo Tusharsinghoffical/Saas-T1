@@ -7,6 +7,11 @@ export type SearchScope =
   | "docs"
   | "messages";
 
+export interface SearchUserScope {
+  userId: string;
+  role: string;
+}
+
 export interface SearchHit {
   id: string;
   entityType: "task" | "comment" | "file" | "project" | "doc" | "message";
@@ -17,6 +22,10 @@ export interface SearchHit {
   priority?: string | null;
   projectId?: string | null;
   taskId?: string | null;
+  spaceId?: string | null;
+  pageId?: string | null;
+  channelId?: string | null;
+  messageId?: string | null;
   updatedAt?: string;
 }
 
