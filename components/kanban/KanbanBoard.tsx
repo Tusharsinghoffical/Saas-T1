@@ -150,6 +150,37 @@ export function KanbanBoard({
   const [selectedDetailTask, setSelectedDetailTask] =
     useState<KanbanTaskItem | null>(null);
 
+  // Auto-open task from URL ?taskId=... or notification click
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const openById = async (tid: string | null) => {
+      if (!tid) return;
+      const existing = tasks.find((t) => t.id === tid);
+      if (existing) {
+        setSelectedDetailTask(existing);
+        setIsDetailModalOpen(true);
+        return;
+      }
+      try {
+        const res = await fetch(`/api/v1/tasks/${encodeURIComponent(tid)}`);
+        const json = await res.json();
+        if (res.ok && json?.success && json.data) {
+          setSelectedDetailTask(json.data);
+          setIsDetailModalOpen(true);
+        }
+      } catch {}
+    };
+
+    const urlTaskId = new URLSearchParams(window.location.search).get("taskId");
+    if (urlTaskId) openById(urlTaskId);
+
+    const onDeepLink = (ev: any) => {
+      if (ev?.detail?.taskId) openById(ev.detail.taskId);
+    };
+    window.addEventListener("tasq:open_deeplink", onDeepLink);
+    return () => window.removeEventListener("tasq:open_deeplink", onDeepLink);
+  }, [tasks]);
+
   // Filter Bar State
   const [searchQuery, setSearchQuery] = useState("");
   const [priorityFilter, setPriorityFilter] = useState<string>("all");

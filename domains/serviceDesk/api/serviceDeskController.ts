@@ -3,6 +3,7 @@ import { requireRole } from "@/shared/middleware/rbacGuard";
 import { assertOrgFeatureEnabledUseCase } from "@/domains/featureFlags";
 import { checkRateLimit } from "@/infrastructure/redis/redisClient";
 import { ForbiddenError, RateLimitError, ValidationError } from "@/shared/errors/domainErrors";
+import { notifyWorkspaceUsersUseCase } from "@/domains/notifications";
 import { canSeeInternalComment, isSlaBreached } from "../entities/SlaPolicy";
 import { serviceDeskRepository } from "../repository/serviceDeskRepository";
 import {
@@ -140,11 +141,24 @@ export const serviceDeskController = {
     if (!parsed.success) throw new ValidationError(parsed.error.issues[0]?.message || "Invalid status.");
     const existing = await serviceDeskRepository.getRequestById(parsed.data.requestId, context.orgId);
     if (!existing) throw new ForbiddenError("Service request not found in your organization.");
-    return serviceDeskRepository.updateRequestStatus(
+    const updated = await serviceDeskRepository.updateRequestStatus(
       parsed.data.requestId,
       context.orgId,
       parsed.data.status
     );
+    if (existing.requester_id) {
+      await notifyWorkspaceUsersUseCase({
+        orgId: context.orgId,
+        actorId: context.userId,
+        recipientUserIds: [existing.requester_id],
+        type: "service_desk.updated",
+        title: existing.subject,
+        message: `Help Desk status changed to "${parsed.data.status.replace("_", " ")}"`,
+        requestId: existing.id,
+        linkPath: `/service-desk?requestId=${existing.id}`,
+      });
+    }
+    return updated;
   },
 
   async listComments(requestId: string) {

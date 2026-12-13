@@ -629,6 +629,7 @@ export class SupabaseTaskRepository implements ITaskRepository, ITaskWorkManagem
               payload: {
                 task_id: taskId,
                 task_title: data.title,
+                link_path: `/dashboard?taskId=${taskId}`,
                 priority: data.priority || "medium",
                 actor_name: "Manager / Admin",
                 message: `You were assigned to task: ${data.title}`,
@@ -1049,6 +1050,7 @@ export class SupabaseTaskRepository implements ITaskRepository, ITaskWorkManagem
               payload: {
                 task_id: taskId,
                 task_title: updatedTask.title,
+                link_path: `/dashboard?taskId=${taskId}`,
                 priority: updatedTask.priority || "medium",
                 actor_name: "Manager / Admin",
                 message: `Task "${updatedTask.title}" has been reassigned to you.`,

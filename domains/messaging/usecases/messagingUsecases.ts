@@ -5,6 +5,7 @@ import {
   ValidationError,
 } from "@/shared/errors/domainErrors";
 import { recordActivityLogUseCase } from "@/domains/activity";
+import { notifyWorkspaceUsersUseCase } from "@/domains/notifications";
 import { isOrgFeatureEnabledUseCase } from "@/domains/featureFlags";
 import { redisDel, redisGet, redisSet } from "@/infrastructure/redis/redisClient";
 import { assertSafeOutboundWebhookUrl } from "@/domains/integrations/entities/SsrfGuard";
@@ -160,7 +161,56 @@ export async function sendMessageUseCase(
     entity: "messages",
     entityId: msg.id,
     diff: { channelId: input.channelId, mentionsCount: mentions.length },
-  });
+  }).catch(() => {});
+
+  const deepLink = `/chat?channelId=${input.channelId}&messageId=${msg.id}`;
+  const snippet = cleanBody.slice(0, 140);
+
+  if (mentions.length > 0) {
+    await notifyWorkspaceUsersUseCase({
+      orgId: context.orgId,
+      actorId: context.userId,
+      mentionText: cleanBody,
+      channelId: input.channelId,
+      messageId: msg.id,
+      type: "chat.mentioned",
+      title: `#${channel.name}`,
+      message: `Mentioned you in #${channel.name}`,
+      reason: snippet,
+      linkPath: deepLink,
+    });
+  }
+
+  if (input.parentMessageId) {
+    const parent = await repo.getMessageById(input.parentMessageId, context.orgId).catch(() => null);
+    if (parent?.senderId) {
+      await notifyWorkspaceUsersUseCase({
+        orgId: context.orgId,
+        actorId: context.userId,
+        recipientUserIds: [parent.senderId],
+        channelId: input.channelId,
+        messageId: msg.id,
+        type: "chat.replied",
+        title: `#${channel.name}`,
+        message: `Replied to your message in #${channel.name}`,
+        reason: snippet,
+        linkPath: deepLink,
+      });
+    }
+  } else if (channel.channelType === "dm" || channel.channelType === "group_dm") {
+    await notifyWorkspaceUsersUseCase({
+      orgId: context.orgId,
+      actorId: context.userId,
+      notifyChannelMembers: true,
+      channelId: input.channelId,
+      messageId: msg.id,
+      type: "chat.dm",
+      title: channel.name,
+      message: `Sent you a message in ${channel.name}`,
+      reason: snippet,
+      linkPath: deepLink,
+    });
+  }
 
   return msg;
 }

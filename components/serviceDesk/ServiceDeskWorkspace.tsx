@@ -155,6 +155,18 @@ export function ServiceDeskWorkspace({ role }: { role: "admin" | "manager" | "em
     if (selectedReqId) loadComments(selectedReqId);
   }, [selectedReqId, loadComments]);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const reqId = new URLSearchParams(window.location.search).get("requestId");
+    if (reqId) setSelectedReqId(reqId);
+
+    const onDeepLink = (ev: any) => {
+      if (ev?.detail?.requestId) setSelectedReqId(ev.detail.requestId);
+    };
+    window.addEventListener("tasq:open_deeplink", onDeepLink);
+    return () => window.removeEventListener("tasq:open_deeplink", onDeepLink);
+  }, []);
+
   // Live Sync on requests & replies
   useEffect(() => {
     const supabase = createClient();

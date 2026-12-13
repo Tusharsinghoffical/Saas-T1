@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef, useCallback } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Bell,
   Check,
@@ -14,6 +15,9 @@ import {
   Volume2,
   VolumeX,
   MessageSquare,
+  FileText,
+  LifeBuoy,
+  ArrowRight,
 } from "lucide-react";
 import { createClient } from "@/infrastructure/supabase/supabaseClient";
 import { captureEvent } from "@/lib/analytics/posthog";
@@ -34,6 +38,12 @@ export interface NotificationItem {
     taskId?: string;
     task_title?: string;
     taskTitle?: string;
+    channel_id?: string;
+    message_id?: string;
+    page_id?: string;
+    space_id?: string;
+    request_id?: string;
+    link_path?: string;
     actor_name?: string;
     actorName?: string;
     message?: string;
@@ -104,6 +114,14 @@ export function playNotificationSound() {
 }
 
 export function NotificationBell({ userId: propUserId }: { userId?: string }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const rolePrefix = pathname?.startsWith("/manager")
+    ? "/manager"
+    : pathname?.startsWith("/admin")
+      ? "/admin"
+      : "/employee";
+
   const [isOpen, setIsOpen] = useState(false);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -345,7 +363,15 @@ export function NotificationBell({ userId: propUserId }: { userId?: string }) {
           <UserPlus className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
         );
       case "task.mentioned":
+      case "chat.mentioned":
+      case "doc.mentioned":
         return <AtSign className="h-4 w-4 text-amber-600 dark:text-amber-400" />;
+      case "doc.commented":
+        return <FileText className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />;
+      case "service_desk.created":
+      case "service_desk.updated":
+      case "service_desk.replied":
+        return <LifeBuoy className="h-4 w-4 text-rose-600 dark:text-rose-400" />;
       case "task.due_soon":
         return <Clock className="h-4 w-4 text-blue-600 dark:text-blue-400" />;
       case "task.overdue":
@@ -379,12 +405,28 @@ export function NotificationBell({ userId: propUserId }: { userId?: string }) {
 
   const getNotificationTypeLabel = (notif: NotificationItem) => {
     const msg = notif.payload?.message?.toLowerCase() || "";
-    if (msg.includes("reassigned")) return "Reassigned";
+    if (msg.includes("reassigned") || msg.includes("reallocated")) return "Reassigned";
     switch (notif.type) {
       case "task.assigned":
         return "Assigned";
+      case "task.updated":
+        return "Task Update";
+      case "task.commented":
+        return "Task Reply";
       case "task.mentioned":
+      case "chat.mentioned":
+      case "doc.mentioned":
         return "Mention";
+      case "chat.replied":
+        return "Chat Reply";
+      case "chat.dm":
+        return "Direct Message";
+      case "doc.commented":
+        return "Doc Comment";
+      case "service_desk.created":
+      case "service_desk.updated":
+      case "service_desk.replied":
+        return "Help Desk";
       case "task.due_soon":
         return "Due Soon";
       case "task.overdue":
@@ -392,6 +434,30 @@ export function NotificationBell({ userId: propUserId }: { userId?: string }) {
       default:
         return "Activity";
     }
+  };
+
+  const resolveNotificationHref = (notif: NotificationItem): string | null => {
+    const p = notif.payload;
+    if (!p) return null;
+    if (p.link_path) {
+      return p.link_path.startsWith("/") ? `${rolePrefix}${p.link_path}` : `${rolePrefix}/${p.link_path}`;
+    }
+    if (p.channel_id) {
+      return `${rolePrefix}/chat?channelId=${encodeURIComponent(p.channel_id)}${
+        p.message_id ? `&messageId=${encodeURIComponent(p.message_id)}` : ""
+      }`;
+    }
+    if (p.page_id) {
+      return `${rolePrefix}/docs?${p.space_id ? `spaceId=${encodeURIComponent(p.space_id)}&` : ""}pageId=${encodeURIComponent(p.page_id)}`;
+    }
+    if (p.request_id) {
+      return `${rolePrefix}/service-desk?requestId=${encodeURIComponent(p.request_id)}`;
+    }
+    const tid = p.task_id || p.taskId;
+    if (tid) {
+      return `${rolePrefix}/dashboard?taskId=${encodeURIComponent(tid)}`;
+    }
+    return null;
   };
 
   const formatRelativeTime = (isoString?: string | null) => {
@@ -574,6 +640,26 @@ export function NotificationBell({ userId: propUserId }: { userId?: string }) {
                           taskId: notif.payload?.task_id || notif.payload?.taskId,
                         });
                         if (isUnread) handleMarkAsRead(notif.id);
+                        const href = resolveNotificationHref(notif);
+                        if (href) {
+                          setIsOpen(false);
+                          if (typeof window !== "undefined") {
+                            window.dispatchEvent(
+                              new CustomEvent("tasq:open_deeplink", {
+                                detail: {
+                                  href,
+                                  taskId: notif.payload?.task_id || notif.payload?.taskId || null,
+                                  channelId: notif.payload?.channel_id || null,
+                                  messageId: notif.payload?.message_id || null,
+                                  spaceId: notif.payload?.space_id || null,
+                                  pageId: notif.payload?.page_id || null,
+                                  requestId: notif.payload?.request_id || null,
+                                },
+                              })
+                            );
+                          }
+                          router.push(href);
+                        }
                       }}
                       className={`group relative flex cursor-pointer items-start gap-3 p-3.5 transition-all duration-150 ${
                         isUnread
@@ -637,24 +723,32 @@ export function NotificationBell({ userId: propUserId }: { userId?: string }) {
                           </div>
                         )}
 
-                        {/* Footer: Actor Info & Quick Mark as Read */}
+                        {/* Footer: Actor Info & Open/Reply */}
                         <div className="flex items-center justify-between pt-1 text-[10px] text-slate-400 dark:text-slate-500">
-                          <span>{actor ? `by ${actor}` : "System event"}</span>
+                          <span>{actor ? `by ${actor}` : "Workspace update"}</span>
 
-                          {isUnread && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleMarkAsRead(notif.id);
-                              }}
-                              className="flex items-center gap-0.5 text-primary opacity-0 transition-opacity hover:underline group-hover:opacity-100"
-                              title="Mark as read"
-                            >
-                              <Check className="h-2.5 w-2.5" />
-                              <span>Mark read</span>
-                            </button>
-                          )}
+                          <div className="flex items-center gap-2">
+                            {resolveNotificationHref(notif) && (
+                              <span className="inline-flex items-center gap-0.5 font-semibold text-indigo-600 dark:text-indigo-400">
+                                Open &amp; reply
+                                <ArrowRight className="h-2.5 w-2.5" />
+                              </span>
+                            )}
+                            {isUnread && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleMarkAsRead(notif.id);
+                                }}
+                                className="flex items-center gap-0.5 text-primary hover:underline sm:opacity-0 sm:group-hover:opacity-100"
+                                title="Mark as read"
+                              >
+                                <Check className="h-2.5 w-2.5" />
+                                <span>Mark read</span>
+                              </button>
+                            )}
+                          </div>
                         </div>
                       </div>
 

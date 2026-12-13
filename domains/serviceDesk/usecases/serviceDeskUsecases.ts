@@ -4,6 +4,7 @@ import {
   NotFoundError,
 } from "@/shared/errors/domainErrors";
 import { recordActivityLogUseCase } from "@/domains/activity";
+import { notifyWorkspaceUsersUseCase } from "@/domains/notifications";
 import {
   canSeeInternalComment,
   computeSlaDueAt,
@@ -82,6 +83,20 @@ export async function submitServiceRequestUseCase(
     entityId: req.id,
     diff: { priority: input.priority, slaDueAt },
   }).catch(() => false);
+
+  await notifyWorkspaceUsersUseCase({
+    orgId: context.orgId,
+    actorId: context.userId,
+    includeAdmins: true,
+    includeManagers: true,
+    type: "service_desk.created",
+    title: req.subject,
+    message: `New Help Desk request: "${req.subject}"`,
+    priority: input.priority,
+    requestId: req.id,
+    linkPath: `/service-desk?requestId=${req.id}`,
+  });
+
   return { ...req, slaBreached: isSlaBreached(req.sla_due_at, req.status) };
 }
 
@@ -100,13 +115,32 @@ export async function addServiceRequestCommentUseCase(
   if (input.isInternal && !canSeeInternalComment(context.role)) {
     throw new ForbiddenError("Only Agents (Admin/Manager) can post internal notes.");
   }
-  return repo.addComment({
+  const comment = await repo.addComment({
     orgId: context.orgId,
     requestId: req.id,
     authorId: context.userId,
     body: input.body.trim(),
     isInternal: input.isInternal,
   });
+
+  if (!input.isInternal) {
+    const fromAgent = canSeeInternalComment(context.role);
+    await notifyWorkspaceUsersUseCase({
+      orgId: context.orgId,
+      actorId: context.userId,
+      recipientUserIds: fromAgent && req.requester_id ? [req.requester_id] : [],
+      includeAdmins: !fromAgent,
+      includeManagers: !fromAgent,
+      type: "service_desk.replied",
+      title: req.subject,
+      message: `New reply on Help Desk request "${req.subject}"`,
+      reason: input.body.trim().slice(0, 140),
+      requestId: req.id,
+      linkPath: `/service-desk?requestId=${req.id}`,
+    });
+  }
+
+  return comment;
 }
 
 export async function listServiceRequestCommentsUseCase(

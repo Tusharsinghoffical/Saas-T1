@@ -9,6 +9,7 @@ import {
 import { ITaskRepository, taskRepository } from "../repository/taskRepository";
 import { invalidateOrgDashboardCache } from "@/infrastructure/redis/redisClient";
 import { recordActivityLogUseCase } from "@/domains/activity";
+import { notifyWorkspaceUsersUseCase } from "@/domains/notifications";
 import {
   ForbiddenError,
   NotFoundError,
@@ -210,6 +211,33 @@ export async function updateTaskUseCase(
 
   // 5. Invalidate Dashboard Cache
   await invalidateOrgDashboardCache(context.orgId, updates.teamId);
+
+  // 6. Notify Admins, assignees, and creator of the update (non-blocking)
+  const recipientIds = new Set<string>(updatedTask.assigneeIds || []);
+  if (existingTask?.createdBy) recipientIds.add(existingTask.createdBy);
+  for (const id of existingTask?.assigneeIds || []) recipientIds.add(id);
+
+  const statusChanged =
+    updates.status !== undefined &&
+    existingTask &&
+    updates.status !== existingTask.status;
+
+  await notifyWorkspaceUsersUseCase({
+    orgId: context.orgId,
+    actorId: context.userId,
+    recipientUserIds: Array.from(recipientIds),
+    includeAdmins: true,
+    type: "task.updated",
+    title: updatedTask.title,
+    message: statusChanged
+      ? `Updated status to "${updates.status!.replace("_", " ")}"`
+      : updates.assigneeIds
+        ? "Updated task assignment and details"
+        : "Updated task details",
+    priority: updatedTask.priority || "medium",
+    taskId,
+    linkPath: `/dashboard?taskId=${taskId}`,
+  });
 
   return updatedTask;
 }

@@ -311,6 +311,22 @@ export function DocsWorkspace({ role }: { role: "admin" | "manager" | "employee"
   }, [selectedSpaceId, loadPages, loadWhiteboards]);
 
   useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const spId = params.get("spaceId");
+    const pgId = params.get("pageId");
+    if (spId) setSelectedSpaceId(spId);
+    if (pgId) setSelectedPageId(pgId);
+
+    const onDeepLink = (ev: any) => {
+      if (ev?.detail?.spaceId) setSelectedSpaceId(ev.detail.spaceId);
+      if (ev?.detail?.pageId) setSelectedPageId(ev.detail.pageId);
+    };
+    window.addEventListener("tasq:open_deeplink", onDeepLink);
+    return () => window.removeEventListener("tasq:open_deeplink", onDeepLink);
+  }, []);
+
+  useEffect(() => {
     if (selectedPage) {
       setEditTitle(selectedPage.title);
       setEditMarkdown(selectedPage.contentMarkdown || "");

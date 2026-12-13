@@ -1331,7 +1331,7 @@ export function TaskDetail({
               return (
                 <div
                   key={att.id}
-                  className="group flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 text-xs shadow-sm transition hover:border-primary/40 dark:border-slate-800 dark:bg-slate-900"
+                  className="group flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 rounded-xl border border-slate-200 bg-white p-3 text-xs shadow-sm transition hover:border-primary/40 dark:border-slate-800 dark:bg-slate-900"
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-2.5">
                     <div className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400">
@@ -1349,14 +1349,14 @@ export function TaskDetail({
                           {platform.name}
                         </span>
                       </div>
-                      <p className="mt-0.5 truncate font-mono text-[11px] text-slate-400">
+                      <p className="mt-0.5 break-all font-mono text-[11px] text-slate-400">
                         {fileUrl}
                       </p>
                     </div>
                   </div>
 
                   {/* Actions: Copy Link + Open in New Tab + Delete */}
-                  <div className="flex flex-shrink-0 items-center gap-1">
+                  <div className="flex flex-shrink-0 items-center justify-end gap-1.5">
                     <button
                       type="button"
                       onClick={() => copyAttachmentUrl(att.id, fileUrl)}
@@ -1384,7 +1384,7 @@ export function TaskDetail({
                     <button
                       type="button"
                       onClick={() => handleDeleteLink(att.id)}
-                      className="rounded-lg p-1.5 text-slate-400 opacity-0 transition hover:bg-rose-50 hover:text-rose-500 group-hover:opacity-100 dark:hover:bg-rose-950/40"
+                      className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-500 sm:opacity-0 sm:group-hover:opacity-100 dark:hover:bg-rose-950/40"
                       title="Remove Link"
                     >
                       <Trash2 className="h-3.5 w-3.5" />

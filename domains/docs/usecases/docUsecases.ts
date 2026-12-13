@@ -5,6 +5,7 @@ import {
   ValidationError,
 } from "@/shared/errors/domainErrors";
 import { recordActivityLogUseCase } from "@/domains/activity";
+import { notifyWorkspaceUsersUseCase } from "@/domains/notifications";
 import {
   exportDocAsMarkdown,
   sanitizeDocHtml,
@@ -141,6 +142,21 @@ export async function updateDocPageUseCase(
     entityId: pageId,
     diff: { title: updated.title },
   }).catch(() => false);
+
+  if (input.contentMarkdown && /@[a-zA-Z0-9._-]{2,}/.test(input.contentMarkdown)) {
+    await notifyWorkspaceUsersUseCase({
+      orgId: context.orgId,
+      actorId: context.userId,
+      mentionText: input.contentMarkdown,
+      type: "doc.mentioned",
+      title: updated.title,
+      message: `Mentioned you in doc "${updated.title}"`,
+      spaceId: updated.spaceId,
+      pageId: updated.id,
+      linkPath: `/docs?spaceId=${updated.spaceId}&pageId=${updated.id}`,
+    });
+  }
+
   return updated;
 }
 

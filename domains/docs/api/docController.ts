@@ -3,6 +3,7 @@ import { requireRole } from "@/shared/middleware/rbacGuard";
 import { assertOrgFeatureEnabledUseCase } from "@/domains/featureFlags";
 import { checkRateLimit } from "@/infrastructure/redis/redisClient";
 import { RateLimitError, ValidationError } from "@/shared/errors/domainErrors";
+import { notifyWorkspaceUsersUseCase } from "@/domains/notifications";
 import { docRepository } from "../repository/docRepository";
 import {
   createDocPageUseCase,
@@ -162,13 +163,30 @@ export const docController = {
     await assertOrgFeatureEnabledUseCase(context, "docs_wiki");
     const parsed = commentSchema.safeParse(body);
     if (!parsed.success) throw new ValidationError(parsed.error.issues[0]?.message || "Invalid comment.");
-    return await docRepository.addComment({
+    const comment = await docRepository.addComment({
       orgId: context.orgId,
       pageId: parsed.data.pageId,
       userId: context.userId,
       anchorText: parsed.data.anchorText,
       body: parsed.data.body.trim(),
     });
+    const page = await docRepository.getPageById(parsed.data.pageId, context.orgId).catch(() => null);
+    if (page) {
+      await notifyWorkspaceUsersUseCase({
+        orgId: context.orgId,
+        actorId: context.userId,
+        includeAdmins: true,
+        mentionText: parsed.data.body,
+        type: /@[a-zA-Z0-9._-]{2,}/.test(parsed.data.body) ? "doc.mentioned" : "doc.commented",
+        title: page.title,
+        message: `Commented on note "${page.title}"`,
+        reason: parsed.data.body.trim().slice(0, 140),
+        spaceId: page.spaceId,
+        pageId: page.id,
+        linkPath: `/docs?spaceId=${page.spaceId}&pageId=${page.id}`,
+      });
+    }
+    return comment;
   },
 
   async deleteComment(commentId: string) {

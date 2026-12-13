@@ -56,8 +56,14 @@ export function CommandPalette({ onClose, rolePrefix }: CommandPaletteProps) {
     onClose();
     if (hit.entityType === "project" && hit.projectId) {
       router.push(`${rolePrefix}/projects/${hit.projectId}`);
+    } else if (hit.entityType === "doc") {
+      router.push(`${rolePrefix}/docs?pageId=${encodeURIComponent(hit.id)}`);
+    } else if (hit.entityType === "message") {
+      router.push(`${rolePrefix}/chat?messageId=${encodeURIComponent(hit.id)}`);
     } else if (hit.projectId) {
       router.push(`${rolePrefix}/projects/${hit.projectId}`);
+    } else if (hit.taskId) {
+      router.push(`${rolePrefix}/dashboard?taskId=${encodeURIComponent(hit.taskId)}`);
     } else {
       router.push(`${rolePrefix}/search?q=${encodeURIComponent(query)}`);
     }
@@ -78,7 +84,7 @@ export function CommandPalette({ onClose, rolePrefix }: CommandPaletteProps) {
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search tasks, comments, files, projects, or enter TQL (e.g. priority = urgent)..."
+            placeholder="Search tasks, projects, chats, notes..."
             className="flex-1 bg-transparent text-sm text-slate-900 dark:text-white outline-none placeholder:text-slate-400"
           />
           <button
@@ -90,8 +96,8 @@ export function CommandPalette({ onClose, rolePrefix }: CommandPaletteProps) {
         </div>
 
         <div className="flex items-center justify-between px-4 py-2 border-b border-slate-100 dark:border-slate-800/80 bg-slate-50/70 dark:bg-slate-950/40 text-[11px]">
-          <div className="flex items-center gap-1.5">
-            {(["all", "tasks", "comments", "files", "projects"] as const).map((sc) => (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(["all", "tasks", "projects", "docs", "messages", "files"] as const).map((sc) => (
               <button
                 key={sc}
                 onClick={() => setScope(sc)}
@@ -112,7 +118,7 @@ export function CommandPalette({ onClose, rolePrefix }: CommandPaletteProps) {
             }}
             className="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline"
           >
-            Open TQL Builder →
+            Open Find Anything →
           </button>
         </div>
 

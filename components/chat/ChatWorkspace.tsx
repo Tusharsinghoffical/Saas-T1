@@ -58,6 +58,7 @@ export function ChatWorkspace({ role }: ChatWorkspaceProps) {
   const [myName, setMyName] = useState<string>("Someone");
 
   const [activeChannelId, setActiveChannelId] = useState<string | null>(null);
+  const [highlightedMsgId, setHighlightedMsgId] = useState<string | null>(null);
   const [messages, setMessages] = useState<any[]>([]);
   const [threadParent, setThreadParent] = useState<any | null>(null);
   const [threadMessages, setThreadMessages] = useState<any[]>([]);
@@ -83,6 +84,7 @@ export function ChatWorkspace({ role }: ChatWorkspaceProps) {
 
   const broadcastTypingRef = useRef<any>(null);
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const openedDeepLinkRef = useRef<string | null>(null);
 
   const activeChannel = useMemo(
     () => channels.find((c) => c.id === activeChannelId) ?? null,
@@ -165,6 +167,33 @@ export function ChatWorkspace({ role }: ChatWorkspaceProps) {
   useEffect(() => {
     loadMessages();
   }, [loadMessages]);
+
+  // Deep-link from notifications: ?channelId=...&messageId=...
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const chId = params.get("channelId");
+    const mId = params.get("messageId");
+    if (chId) setActiveChannelId(chId);
+    if (mId) setHighlightedMsgId(mId);
+
+    const onDeepLink = (ev: any) => {
+      if (ev?.detail?.channelId) setActiveChannelId(ev.detail.channelId);
+      if (ev?.detail?.messageId) setHighlightedMsgId(ev.detail.messageId);
+    };
+    window.addEventListener("tasq:open_deeplink", onDeepLink);
+    return () => window.removeEventListener("tasq:open_deeplink", onDeepLink);
+  }, []);
+
+  useEffect(() => {
+    if (!highlightedMsgId || messages.length === 0) return;
+    if (openedDeepLinkRef.current === highlightedMsgId) return;
+    const match = messages.find((m) => m.id === highlightedMsgId);
+    if (match) {
+      openedDeepLinkRef.current = highlightedMsgId;
+      loadThread(match);
+    }
+  }, [highlightedMsgId, messages]);
 
   // Live Realtime Messages, Reactions & Typing Indicator
   useEffect(() => {
@@ -603,10 +632,12 @@ export function ChatWorkspace({ role }: ChatWorkspaceProps) {
                   return (
                     <div
                       key={m.id}
-                      className={`rounded-xl p-3 text-xs space-y-2 ${
-                        m.isPinned
-                          ? "bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900"
-                          : "bg-slate-50/80 dark:bg-slate-800/40"
+                      className={`rounded-xl p-3 text-xs space-y-2 transition ${
+                        highlightedMsgId === m.id
+                          ? "bg-indigo-50 dark:bg-indigo-950/40 ring-2 ring-indigo-500"
+                          : m.isPinned
+                            ? "bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900"
+                            : "bg-slate-50/80 dark:bg-slate-800/40"
                       }`}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">

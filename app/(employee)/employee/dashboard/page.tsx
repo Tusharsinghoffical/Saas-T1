@@ -560,6 +560,44 @@ export default function EmployeeDashboardPage() {
     fetchMyTasks(false);
   }, [fetchMyTasks]);
 
+  // Auto-open task from URL ?taskId=... or notification click
+  const openTaskById = useCallback(
+    async (targetTaskId: string | null) => {
+      if (!targetTaskId) return;
+      const localMatch = [
+        ...buckets.dueToday,
+        ...buckets.upcoming,
+        ...buckets.recentlyCompleted,
+      ].find((t) => t.id === targetTaskId);
+      if (localMatch) {
+        setSelectedTask(localMatch);
+        setIsDetailOpen(true);
+        return;
+      }
+      try {
+        const res = await fetchWithSession(`/api/v1/tasks/${encodeURIComponent(targetTaskId)}`);
+        const json = await res.json();
+        if (res.ok && json?.success && json.data) {
+          setSelectedTask(json.data);
+          setIsDetailOpen(true);
+        }
+      } catch {}
+    },
+    [buckets]
+  );
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const tid = new URLSearchParams(window.location.search).get("taskId");
+    if (tid) openTaskById(tid);
+
+    const onDeepLink = (ev: any) => {
+      if (ev?.detail?.taskId) openTaskById(ev.detail.taskId);
+    };
+    window.addEventListener("tasq:open_deeplink", onDeepLink);
+    return () => window.removeEventListener("tasq:open_deeplink", onDeepLink);
+  }, [openTaskById]);
+
   const { isRefreshing, triggerManual } = useAutoRefresh(() =>
     fetchMyTasks(false)
   );

@@ -153,12 +153,22 @@ export function DashboardHeader({
       </div>
 
       {/* Right side: Actions & Controls */}
-      <div className="flex items-center gap-2.5 sm:gap-3">
+      <div className="flex items-center gap-2 sm:gap-3">
+        <button
+          type="button"
+          onClick={() => setPaletteOpen(true)}
+          className="inline-flex sm:hidden h-9 w-9 items-center justify-center rounded-xl border border-slate-200/90 bg-white text-slate-700 shadow-xs transition hover:border-indigo-400 dark:border-slate-800 dark:bg-slate-900/90 dark:text-slate-200"
+          aria-label="Quick Search"
+          title="Quick Search"
+        >
+          <Search className="h-4 w-4" />
+        </button>
+
         <button
           type="button"
           onClick={() => setPaletteOpen(true)}
           className="hidden sm:inline-flex items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50/90 px-3 py-1.5 text-xs text-slate-500 transition hover:border-indigo-400 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300"
-          title="Global Search & TQL (Cmd/Ctrl+K)"
+          title="Find Anything (Cmd/Ctrl+K)"
         >
           <Search className="h-3.5 w-3.5" />
           <span>Search</span>

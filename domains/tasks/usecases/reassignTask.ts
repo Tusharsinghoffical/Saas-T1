@@ -12,6 +12,7 @@ import {
 import { ForbiddenError, ValidationError } from "@/shared/errors/domainErrors";
 import { invalidateOrgDashboardCache } from "@/infrastructure/redis/redisClient";
 import { recordActivityLogUseCase } from "@/domains/activity";
+import { notifyWorkspaceUsersUseCase } from "@/domains/notifications";
 import { createAdminClient, createClient } from "@/infrastructure/supabase/supabaseServer";
 
 export async function reassignTaskUseCase(
@@ -101,6 +102,26 @@ export async function reassignTaskUseCase(
 
   // Invalidate Dashboard Cache
   await invalidateOrgDashboardCache(context.orgId);
+
+  const notifyIds: string[] = [];
+  if (result.reassignment.fromUserId && result.reassignment.fromUserId !== result.reassignment.toUserId) {
+    notifyIds.push(result.reassignment.fromUserId);
+  }
+  await notifyWorkspaceUsersUseCase({
+    orgId: context.orgId,
+    actorId: context.userId,
+    recipientUserIds: notifyIds,
+    includeAdmins: true,
+    type: "task.assigned",
+    title: result.task.title,
+    message: data.assigneeId
+      ? `Reallocated task "${result.task.title}"`
+      : `Transferred task "${result.task.title}" to another department`,
+    reason: data.reason || null,
+    priority: result.task.priority || "medium",
+    taskId,
+    linkPath: `/dashboard?taskId=${taskId}`,
+  });
 
   return {
     success: true,
