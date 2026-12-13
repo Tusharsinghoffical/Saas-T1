@@ -2,8 +2,8 @@
 
 import * as React from "react";
 import { useEffect, useRef } from "react";
-import Image from "next/image";
 import { X } from "lucide-react";
+import { Logo } from "@/components/ui/Logo";
 import { cn } from "@/lib/utils";
 
 export interface ModalProps {
@@ -83,18 +83,7 @@ export function Modal({
         {/* Header */}
         <div className="flex items-start justify-between border-b border-slate-200 pb-3.5 dark:border-slate-800 sm:pb-4">
           <div className="flex items-center gap-3 pr-2">
-            {showLogoBadge && (
-              <div className="flex h-8 w-auto flex-shrink-0 items-center justify-center">
-                <Image
-                  src="/ONE_Header.png"
-                  alt="TASQ-ONE Logo"
-                  width={36}
-                  height={36}
-                  style={{ width: "auto", height: "auto" }}
-                  className="h-8 w-auto object-contain"
-                />
-              </div>
-            )}
+            {showLogoBadge && <Logo variant="mark" size="xs" href="" />}
             <div>
               {title && (
                 <h3 className="text-base font-bold tracking-tight text-slate-900 dark:text-white sm:text-lg">

@@ -220,9 +220,9 @@ export function DashboardSidebar({
             ) : (
               <div className="flex min-w-0 flex-1 items-center py-1">
                 <Logo
-                  size="md"
+                  size="sm"
                   href={homeHref}
-                  className="max-w-[220px] transition-transform duration-200 hover:scale-[1.02]"
+                  className="transition-transform duration-200 hover:scale-[1.02]"
                 />
               </div>
             )}

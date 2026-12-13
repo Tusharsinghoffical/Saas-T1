@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
+import { Logo } from "@/components/ui/Logo";
 import {
   ShieldCheck,
   Smartphone,
@@ -49,18 +49,16 @@ export function MarketingFooter() {
           <div className="flex flex-col items-start justify-between gap-6 border-b border-slate-800 pb-10 lg:flex-row lg:items-center">
             <div className="space-y-2">
               <div className="flex items-center gap-3">
-                <div className="flex items-center justify-center rounded-xl bg-white p-1">
-                  <Image
-                    src="/ONE_Footer.png"
-                    alt="TASQ-ONE Footer Logo"
-                    width={160}
-                    height={44}
-                    style={{ width: "auto", height: "auto" }}
-                    className="h-8 w-auto object-contain sm:h-9"
+                <div className="flex items-center justify-center rounded-xl bg-white px-2 py-1">
+                  <Logo
+                    variant="footer"
+                    size="xs"
+                    href=""
+                    className="dark:bg-transparent dark:p-0 dark:shadow-none"
                   />
                 </div>
                 <span className="rounded-full border border-indigo-500/30 bg-indigo-500/20 px-2.5 py-0.5 font-mono text-[10px] font-bold text-indigo-300">
-                  Work OS v2.8
+                  Work OS v3.0
                 </span>
               </div>
               <p className="max-w-xl text-xs text-slate-400">

@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import Image from "next/image";
 import { Download, X } from "lucide-react";
+import { Logo } from "@/components/ui/Logo";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -111,15 +111,8 @@ export function PwaInstallPrompt() {
 
   return (
     <div className="animate-fade-in fixed bottom-5 right-5 z-50 mx-4 flex w-full max-w-sm items-start gap-3.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl dark:border-slate-800 dark:bg-slate-900 sm:mx-0">
-      <div className="flex h-10 w-auto flex-shrink-0 items-center justify-center">
-        <Image
-          src="/ONE_Header.png"
-          alt="TASQ-ONE Logo"
-          width={60}
-          height={44}
-          style={{ width: "auto", height: "auto" }}
-          className="h-9 w-auto object-contain"
-        />
+      <div className="flex flex-shrink-0 items-center justify-center pt-0.5">
+        <Logo variant="mark" size="sm" href="" />
       </div>
 
       <div className="min-w-0 flex-1">

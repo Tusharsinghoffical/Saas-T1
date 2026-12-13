@@ -32,9 +32,9 @@ export const metadata: Metadata = {
     title: "TASQ-ONE",
   },
   icons: {
-    icon: "/ONE_Header.png",
-    shortcut: "/ONE_Header.png",
-    apple: "/ONE_Header.png",
+    icon: "/icon-192.png",
+    shortcut: "/icon-192.png",
+    apple: "/icon-192.png",
   },
   openGraph: {
     title: "TASQ-ONE — Multi-Tenant Work OS for SMBs",
@@ -42,9 +42,9 @@ export const metadata: Metadata = {
       "AI-assisted multi-tenant SaaS task management platform for small and medium businesses.",
     images: [
       {
-        url: "/ONE_Header.png",
-        width: 512,
-        height: 512,
+        url: "/ONE.png",
+        width: 500,
+        height: 500,
         alt: "TASQ-ONE Brand Logo Thumbnail",
       },
     ],
@@ -54,7 +54,7 @@ export const metadata: Metadata = {
     title: "TASQ-ONE — Multi-Tenant Work OS",
     description:
       "AI-assisted multi-tenant SaaS task management platform for small and medium businesses.",
-    images: ["/ONE_Header.png"],
+    images: ["/ONE.png"],
   },
 };
 
@@ -71,8 +71,8 @@ export default function RootLayout({
     >
       <head>
         <link rel="manifest" href="/manifest.json" />
-        <link rel="icon" href="/ONE_Header.png" type="image/png" />
-        <link rel="apple-touch-icon" href="/ONE_Header.png" />
+        <link rel="icon" href="/icon-192.png" type="image/png" />
+        <link rel="apple-touch-icon" href="/icon-192.png" />
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
       </head>

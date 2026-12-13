@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import Image from "next/image";
+import { Logo } from "@/components/ui/Logo";
 import { usePathname } from "next/navigation";
 import {
   ChevronDown,
@@ -53,22 +53,7 @@ export function MarketingNav() {
       >
         <div className="mx-auto flex h-16 sm:h-18 max-w-7xl items-center justify-between gap-6 px-4 sm:px-6 lg:px-8">
           {/* Brand Logo */}
-          <Link
-            href="/"
-            className="group flex shrink-0 items-center gap-3 py-1 focus:outline-none"
-          >
-            <div className="relative flex items-center">
-              <Image
-                src="/ONE_Header.png"
-                alt="TASQ-ONE Logo"
-                width={220}
-                height={60}
-                priority
-                style={{ width: "auto", height: "auto" }}
-                className="h-10 w-auto object-contain transition-transform duration-200 group-hover:scale-105 sm:h-11 md:h-12"
-              />
-            </div>
-          </Link>
+          <Logo size="sm" href="/" priority className="py-0.5" />
 
           {/* Desktop Navigation Links */}
           <nav className="hidden items-center gap-6 text-xs font-bold uppercase tracking-wider text-slate-700 lg:flex xl:gap-8">
