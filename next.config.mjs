@@ -47,7 +47,10 @@ const nextConfig = {
       );
     }
 
-    const corsOrigin = appUrl || "https://saas-t1.tasqoneworkos.workers.dev";
+    const corsOrigin =
+      isProd && (!appUrl || appUrl.includes("localhost"))
+        ? "https://saas-t1.tasqoneworkos.workers.dev"
+        : appUrl || "https://saas-t1.tasqoneworkos.workers.dev";
 
     const cspHeader = `
       default-src 'self';

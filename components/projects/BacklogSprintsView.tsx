@@ -201,7 +201,7 @@ export function BacklogSprintsView({
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <h3 className="font-semibold text-sm text-slate-900 dark:text-white">
                     {s.name}
                   </h3>
@@ -239,7 +239,7 @@ export function BacklogSprintsView({
               )}
 
               {canManage && s.state === "active" && (
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <select
                     value={carryOverTarget}
                     onChange={(e) => setCarryOverTarget(e.target.value)}
@@ -271,7 +271,7 @@ export function BacklogSprintsView({
                 sTasks.map((t) => (
                   <div
                     key={t.id}
-                    className="py-2 flex items-center justify-between gap-2 text-xs"
+                    className="py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
                   >
                     <button
                       onClick={() => onSelectTask(t)}
@@ -316,20 +316,20 @@ export function BacklogSprintsView({
           {backlogTasks.map((t, idx) => (
             <div
               key={t.id}
-              className="py-2.5 flex items-center justify-between gap-3 text-xs"
+              className="py-2.5 flex flex-wrap items-center justify-between gap-2 sm:gap-3 text-xs"
             >
               <button
                 onClick={() => onSelectTask(t)}
-                className="text-left font-medium text-slate-800 dark:text-slate-200 hover:text-indigo-600 flex items-center gap-2"
+                className="text-left font-medium text-slate-800 dark:text-slate-200 hover:text-indigo-600 flex items-center gap-2 min-w-0"
               >
                 {t.issueKey && (
-                  <span className="font-mono text-[11px] text-slate-500">
+                  <span className="font-mono text-[11px] text-slate-500 shrink-0">
                     {t.issueKey}
                   </span>
                 )}
-                <span>{t.title}</span>
+                <span className="break-words">{t.title}</span>
               </button>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {canManage && (
                   <>
                     <button

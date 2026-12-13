@@ -348,14 +348,14 @@ export function ProjectWorkspace({
         </div>
 
         {activeTab !== "backlog" && activeTab !== "settings" && (
-          <div className="flex items-center gap-1.5">
+          <div className="flex w-full sm:w-auto items-center gap-1.5">
             <Input
               placeholder="Save view as..."
               value={newViewName}
               onChange={(e) => setNewViewName(e.target.value)}
-              className="h-8 w-40 text-xs"
+              className="h-8 flex-1 sm:w-40 text-xs"
             />
-            <Button size="sm" variant="outline" onClick={handleSaveCurrentView}>
+            <Button size="sm" variant="outline" onClick={handleSaveCurrentView} className="shrink-0">
               <Bookmark className="h-3.5 w-3.5 mr-1" />
               Save
             </Button>

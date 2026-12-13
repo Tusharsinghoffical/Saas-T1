@@ -110,7 +110,9 @@ export function ServiceDeskWorkspace({ role }: { role: "admin" | "manager" | "em
       setFlagMsg(null);
       const qList: QueueItem[] = (await qRes.json()).data ?? [];
       setQueues(qList);
-      if (qList.length > 0 && !reqQueueId) setReqQueueId(qList[0].id);
+      if (qList.length > 0) {
+        setReqQueueId((prev) => prev || qList[0].id);
+      }
 
       const [rRes, pRes] = await Promise.all([
         fetchWithSession("/api/v1/service-desk/requests", { cache: "no-store" }),
@@ -120,7 +122,9 @@ export function ServiceDeskWorkspace({ role }: { role: "admin" | "manager" | "em
       if (rRes.ok) {
         const rList: RequestItem[] = (await rRes.json()).data ?? [];
         setRequests(rList);
-        if (rList.length > 0 && !selectedReqId) setSelectedReqId(rList[0].id);
+        if (rList.length > 0) {
+          setSelectedReqId((prev) => prev || rList[0].id);
+        }
       }
       if (pRes.ok) {
         const pref = (await pRes.json()).data;
@@ -134,7 +138,7 @@ export function ServiceDeskWorkspace({ role }: { role: "admin" | "manager" | "em
     } catch {
       setErrorMsg("Network error loading Help Desk.");
     }
-  }, [reqQueueId, selectedReqId]);
+  }, []);
 
   const loadComments = useCallback(async (requestId: string) => {
     if (!requestId) {

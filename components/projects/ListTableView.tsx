@@ -155,9 +155,9 @@ export function ListTableView({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2 text-xs">
-          <span className="text-slate-500 dark:text-slate-400 font-medium">Group by:</span>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          <span className="text-slate-500 dark:text-slate-400 font-medium mr-1">Group by:</span>
           {(["none", "status", "priority", "issue_type", "sprint"] as const).map((g) => (
             <button
               key={g}
@@ -225,7 +225,74 @@ export function ListTableView({
           <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
             {grp.label}
           </div>
-          <div className="overflow-x-auto">
+
+          {/* Mobile Card List (clean touch cards on narrow phones) */}
+          <div className="divide-y divide-slate-100 dark:divide-slate-800 sm:hidden">
+            {grp.items.length === 0 ? (
+              <p className="p-4 text-center text-xs text-slate-400">No issues in this group.</p>
+            ) : (
+              grp.items.map((t) => (
+                <div key={t.id} className="p-3.5 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <button
+                      onClick={() => onSelectTask(t)}
+                      className="text-left flex-1 min-w-0 font-semibold text-xs text-slate-900 dark:text-white hover:text-indigo-600"
+                    >
+                      {t.issueKey && (
+                        <span className="mr-1.5 font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                          {t.issueKey}
+                        </span>
+                      )}
+                      <span className="break-words">{t.title}</span>
+                    </button>
+                    {canManage && (
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.has(t.id)}
+                        onChange={() => toggleSelect(t.id)}
+                        aria-label={`Select ${t.issueKey || t.title}`}
+                        className="mt-0.5 shrink-0"
+                      />
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                    <select
+                      value={t.status}
+                      onChange={(e) => onInlineUpdate(t.id, { status: e.target.value })}
+                      className="rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent px-2 py-1 text-xs"
+                    >
+                      <option value="pending">Pending</option>
+                      <option value="in_progress">In Progress</option>
+                      <option value="in_review">In Review</option>
+                      <option value="completed">Completed</option>
+                    </select>
+                    <select
+                      disabled={!canManage}
+                      value={t.priority}
+                      onChange={(e) => onInlineUpdate(t.id, { priority: e.target.value })}
+                      className="rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent px-2 py-1 text-xs disabled:opacity-70"
+                    >
+                      <option value="low">Low</option>
+                      <option value="medium">Medium</option>
+                      <option value="high">High</option>
+                      <option value="urgent">Urgent</option>
+                    </select>
+                    <span className="text-slate-500 capitalize">
+                      {t.issueType || "task"} · {t.storyPoints ?? 0} pts
+                    </span>
+                    {t.dueDate && (
+                      <span className="text-slate-400">
+                        Due {new Date(t.dueDate).toLocaleDateString()}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          {/* Tablet & Laptop Table */}
+          <div className="hidden sm:block overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">

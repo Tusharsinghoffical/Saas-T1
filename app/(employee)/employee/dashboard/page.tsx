@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import Link from "next/link";
 import {
   Clock,
@@ -560,26 +560,37 @@ export default function EmployeeDashboardPage() {
     fetchMyTasks(false);
   }, [fetchMyTasks]);
 
-  // Auto-open task from URL ?taskId=... or notification click
+  // Auto-open task from URL ?taskId=... or notification click (prevents repeated 404 loops)
+  const attemptedTaskIdsRef = useRef<Set<string>>(new Set());
   const openTaskById = useCallback(
-    async (targetTaskId: string | null) => {
+    async (targetTaskId: string | null, force = false) => {
       if (!targetTaskId) return;
+      if (!force && attemptedTaskIdsRef.current.has(targetTaskId)) return;
       const localMatch = [
         ...buckets.dueToday,
         ...buckets.upcoming,
         ...buckets.recentlyCompleted,
       ].find((t) => t.id === targetTaskId);
       if (localMatch) {
+        attemptedTaskIdsRef.current.add(targetTaskId);
         setSelectedTask(localMatch);
         setIsDetailOpen(true);
         return;
       }
+      attemptedTaskIdsRef.current.add(targetTaskId);
       try {
         const res = await fetchWithSession(`/api/v1/tasks/${encodeURIComponent(targetTaskId)}`);
         const json = await res.json();
         if (res.ok && json?.success && json.data) {
           setSelectedTask(json.data);
           setIsDetailOpen(true);
+        } else if (res.status === 404 && typeof window !== "undefined") {
+          const url = new URL(window.location.href);
+          if (url.searchParams.has("taskId")) {
+            url.searchParams.delete("taskId");
+            window.history.replaceState(null, "", url.pathname + url.search);
+          }
+          showToast("That task was deleted or is no longer available.");
         }
       } catch {}
     },
@@ -592,7 +603,7 @@ export default function EmployeeDashboardPage() {
     if (tid) openTaskById(tid);
 
     const onDeepLink = (ev: any) => {
-      if (ev?.detail?.taskId) openTaskById(ev.detail.taskId);
+      if (ev?.detail?.taskId) openTaskById(ev.detail.taskId, true);
     };
     window.addEventListener("tasq:open_deeplink", onDeepLink);
     return () => window.removeEventListener("tasq:open_deeplink", onDeepLink);

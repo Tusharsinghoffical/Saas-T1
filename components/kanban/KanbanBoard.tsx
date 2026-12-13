@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, useRef } from "react";
 import { TaskCard, type KanbanTaskItem } from "@/components/tasks/TaskCard";
 import {
   TaskFormModal,
@@ -150,23 +150,33 @@ export function KanbanBoard({
   const [selectedDetailTask, setSelectedDetailTask] =
     useState<KanbanTaskItem | null>(null);
 
-  // Auto-open task from URL ?taskId=... or notification click
+  // Auto-open task from URL ?taskId=... or notification click (prevents repeated 404 loops)
+  const attemptedTaskIdsRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const openById = async (tid: string | null) => {
+    const openById = async (tid: string | null, force = false) => {
       if (!tid) return;
+      if (!force && attemptedTaskIdsRef.current.has(tid)) return;
       const existing = tasks.find((t) => t.id === tid);
       if (existing) {
+        attemptedTaskIdsRef.current.add(tid);
         setSelectedDetailTask(existing);
         setIsDetailModalOpen(true);
         return;
       }
+      attemptedTaskIdsRef.current.add(tid);
       try {
         const res = await fetch(`/api/v1/tasks/${encodeURIComponent(tid)}`);
         const json = await res.json();
         if (res.ok && json?.success && json.data) {
           setSelectedDetailTask(json.data);
           setIsDetailModalOpen(true);
+        } else if (res.status === 404) {
+          const url = new URL(window.location.href);
+          if (url.searchParams.has("taskId")) {
+            url.searchParams.delete("taskId");
+            window.history.replaceState(null, "", url.pathname + url.search);
+          }
         }
       } catch {}
     };
@@ -175,7 +185,7 @@ export function KanbanBoard({
     if (urlTaskId) openById(urlTaskId);
 
     const onDeepLink = (ev: any) => {
-      if (ev?.detail?.taskId) openById(ev.detail.taskId);
+      if (ev?.detail?.taskId) openById(ev.detail.taskId, true);
     };
     window.addEventListener("tasq:open_deeplink", onDeepLink);
     return () => window.removeEventListener("tasq:open_deeplink", onDeepLink);

@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { requireRole, handleAuthError } from "@/shared/middleware/rbacGuard";
 import { assertOrgFeatureEnabledUseCase } from "@/domains/featureFlags";
-import { createAdminClient } from "@/infrastructure/supabase/supabaseServer";
+import { createServerDbClient } from "@/infrastructure/supabase/supabaseServer";
 import { jsonNoCache } from "@/shared/http/apiResponse";
 import { ValidationError } from "@/shared/errors/domainErrors";
 
@@ -22,16 +22,24 @@ const PreferencesSchema = z
 export async function GET() {
   try {
     const context = await requireRole(["admin", "manager", "employee", "guest"]);
-    const admin = createAdminClient();
-    const { data } = await (admin.from("notification_preferences") as any)
-      .select("*")
-      .eq("user_id", context.userId)
-      .eq("org_id", context.orgId)
-      .maybeSingle();
+    let prefData: Record<string, unknown> | null = null;
+    try {
+      const db = createServerDbClient();
+      const { data, error } = await (db.from("notification_preferences") as any)
+        .select("*")
+        .eq("user_id", context.userId)
+        .eq("org_id", context.orgId)
+        .maybeSingle();
+      if (!error && data) {
+        prefData = data;
+      }
+    } catch {
+      // Fall back safely to defaults when preferences table or service role is unavailable
+    }
 
     return jsonNoCache({
       success: true,
-      data: data ?? {
+      data: prefData ?? {
         user_id: context.userId,
         org_id: context.orgId,
         digest_frequency: "immediate",
@@ -59,18 +67,21 @@ export async function PUT(request: NextRequest) {
       await assertOrgFeatureEnabledUseCase(context, "i18n_hi");
     }
 
-    const admin = createAdminClient();
-    const { data, error } = await (admin.from("notification_preferences") as any)
-      .upsert({
-        user_id: context.userId,
-        org_id: context.orgId,
-        digest_frequency: parsed.data.digestFrequency,
-        quiet_hours_start: parsed.data.quietHoursStart ?? null,
-        quiet_hours_end: parsed.data.quietHoursEnd ?? null,
-        web_push_subscription: parsed.data.webPushSubscription ?? null,
-        preferred_locale: parsed.data.preferredLocale,
-        updated_at: new Date().toISOString(),
-      })
+    const db = createServerDbClient();
+    const { data, error } = await (db.from("notification_preferences") as any)
+      .upsert(
+        {
+          user_id: context.userId,
+          org_id: context.orgId,
+          digest_frequency: parsed.data.digestFrequency,
+          quiet_hours_start: parsed.data.quietHoursStart ?? null,
+          quiet_hours_end: parsed.data.quietHoursEnd ?? null,
+          web_push_subscription: parsed.data.webPushSubscription ?? null,
+          preferred_locale: parsed.data.preferredLocale,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "user_id" }
+      )
       .select()
       .single();
 
