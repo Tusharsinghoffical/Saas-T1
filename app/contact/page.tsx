@@ -36,7 +36,7 @@ const QUERY_TEMPLATES: QueryTemplate[] = [
     icon: Zap,
     subject: "TASQ-ONE Pilot Onboarding Request",
     defaultMessage:
-      "Hi TASQ-ONE Team,\n\nWe would like assistance setting up our free 5-member starter pilot for our organization. Here are our details:\n\n- Company Name:\n- Team Size:\n- Current Workflow (WhatsApp / Spreadsheets):\n\nPlease guide us on the next steps.",
+      "Hi TASQ-ONE Team,\n\nWe would like assistance setting up our free team workspace for our organization. Here are our details:\n\n- Company Name:\n- Team Size:\n- Current Workflow (WhatsApp / Spreadsheets):\n\nPlease guide us on the next steps.",
   },
   {
     id: "enterprise",

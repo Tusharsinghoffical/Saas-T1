@@ -61,10 +61,9 @@ export default function AboutPage() {
               WhatsApp groups where accountability disappears.
             </p>
             <p>
-              <strong>TASQ-ONE</strong> was engineered to bridge this gap:
-              combining the speed of sub-second Groq AI task decomposition with
-              distraction-free morning checklists and automated async Slack
-              alerts.
+              <strong>TASQ-ONE v3.0</strong> was engineered to bridge this gap:
+              combining role-tailored portals, live Team Chat, Notes &amp; Docs,
+              private Quick Calls, AI Helper, and instant workspace sync.
             </p>
           </div>
 
@@ -149,8 +148,8 @@ export default function AboutPage() {
                 Verified Deliverables
               </h3>
               <p className="text-xs leading-relaxed text-slate-600">
-                4-point technical acceptance criteria and hard dependency DAG
-                blocking for zero rework.
+                Role-tailored workspaces, live profile sync, and real-time
+                progress tracking across every team.
               </p>
             </div>
           </div>
@@ -166,7 +165,7 @@ export default function AboutPage() {
               Ready to Upgrade Your Team&apos;s Execution?
             </h3>
             <p className="text-xs text-slate-600 sm:text-sm">
-              Start your free 5-member starter pilot in under 60 seconds with
+              Start your free team workspace in under 60 seconds with
               zero credit card required.
             </p>
           </div>

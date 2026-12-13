@@ -166,7 +166,7 @@ exit
         <div className="mx-auto max-w-5xl space-y-6 px-4 text-center sm:px-6 lg:px-8">
           <div className="inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-indigo-50/80 px-4 py-1.5 text-xs font-bold text-indigo-700 shadow-2xs">
             <Sparkles className="h-4 w-4 text-indigo-600 animate-pulse" />
-            <span>Direct App Installation • v2.8 Release</span>
+            <span>Direct App Installation • v3.0 Release</span>
           </div>
 
           <h1 className="text-3xl font-black tracking-tight text-slate-900 sm:text-5xl md:text-6xl">
@@ -829,7 +829,7 @@ exit
                   Is the downloaded app free?
                 </h4>
                 <p className="mt-1.5 text-xs text-slate-600 leading-relaxed">
-                  Yes, 100% free. The entire core pilot version (including Sprint Board, Groq AI Task Decomposer, and Realtime sync) is completely free without surprise subscriptions.
+                  Yes, 100% free. The entire core workspace (including Sprint Board, Team Chat, Notes &amp; Docs, AI Helper, and live sync) is completely free without surprise subscriptions.
                 </p>
               </div>
 

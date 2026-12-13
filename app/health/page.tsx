@@ -181,7 +181,7 @@ export default function SystemHealthPage() {
             </span>
 
             <span className="inline-flex items-center gap-1 rounded-full border border-indigo-500/20 bg-indigo-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-950/40 dark:text-indigo-300">
-              v2.8.0 Release
+              v3.0.0 Release
             </span>
           </div>
 
@@ -402,11 +402,11 @@ export default function SystemHealthPage() {
               rawPayload || {
                 status: "healthy",
                 app: "TASQ-ONE",
-                version: "2.8.0",
+                version: "3.0.0",
                 release: "production",
                 region: "ap-south-1 (Mumbai)",
                 latencyMs: latencyMs ?? 14,
-                timestamp: new Date().toISOString(),
+                timestamp: lastChecked || "Fetching live health ping...",
               },
               null,
               2
@@ -434,16 +434,16 @@ export default function SystemHealthPage() {
             {/* Update 1 */}
             <div className="space-y-1.5 border-l-2 border-emerald-500 pl-4">
               <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-900 dark:text-white">
-                <span>Production v2.8 Release &amp; Manual Sync Enforcement</span>
+                <span>Production v3.0 Release &amp; Unified Workspace Sync</span>
                 <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                  Sep 7, 2026
+                  Dec 13, 2026
                 </span>
                 <span className="text-[10px] text-emerald-600 dark:text-emerald-400">
                   Completed (Zero Downtime)
                 </span>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Enhanced notification center dropdown, mobile layout fixes, DAG blocker preview, and manual refresh controls applied seamlessly across all workspace tiers.
+                Upgraded role-based portals, sticky collapsible sidebar, fluid auto-resizing logo, real-time My Profile sync, Team Reports, and AI Helper across all workspace tiers.
               </p>
             </div>
 
