@@ -28,6 +28,11 @@ import {
   Play,
   Eye,
   Layers,
+  FolderKanban,
+  MessageSquare,
+  FileText,
+  LifeBuoy,
+  Settings,
 } from "lucide-react";
 import { KanbanBoard } from "@/components/kanban/KanbanBoard";
 import {
@@ -677,6 +682,35 @@ export default function AdminDashboardPage() {
             </span>
           </div>
         </div>
+      </div>
+
+      {/* Role-Based Admin Quick Workspace Tools */}
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+        {[
+          { href: "/admin/projects", label: "Projects", sub: "All company work", icon: FolderKanban, color: "text-indigo-500" },
+          { href: "/admin/team", label: "People & Access", sub: "Roles & teams", icon: Users, color: "text-blue-500" },
+          { href: "/admin/chat", label: "Team Chat", sub: "Channels & guests", icon: MessageSquare, color: "text-emerald-500" },
+          { href: "/admin/docs", label: "Company Wiki", sub: "SOPs & guides", icon: FileText, color: "text-purple-500" },
+          { href: "/admin/service-desk", label: "Help Desk", sub: "Support queues", icon: LifeBuoy, color: "text-rose-500" },
+          { href: "/admin/settings", label: "Settings", sub: "Turn tools on/off", icon: Settings, color: "text-amber-500" },
+        ].map((item) => {
+          const Icon = item.icon;
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              className="flex items-center gap-2.5 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm transition hover:border-indigo-400 hover:shadow-md dark:border-slate-800 dark:bg-slate-900/90"
+            >
+              <div className={`rounded-xl bg-slate-100 p-2 dark:bg-slate-800 ${item.color}`}>
+                <Icon className="h-4 w-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-slate-900 dark:text-white truncate">{item.label}</div>
+                <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">{item.sub}</div>
+              </div>
+            </Link>
+          );
+        })}
       </div>
 
       {/* ── 30-Day Workspace Productivity Trend Chart ── */}

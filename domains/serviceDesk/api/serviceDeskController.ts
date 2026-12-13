@@ -64,7 +64,41 @@ export const serviceDeskController = {
   async listQueues() {
     const context = await requireRole(["admin", "manager", "employee", "guest"]);
     await assertOrgFeatureEnabledUseCase(context, "service_desk");
-    return serviceDeskRepository.listQueues(context.orgId);
+    const existing = await serviceDeskRepository.listQueues(context.orgId);
+    if (existing.length > 0) return existing;
+    if (context.role === "admin" || context.role === "manager") {
+      try {
+        const created = await serviceDeskRepository.createQueue({
+          orgId: context.orgId,
+          name: "General Support",
+          slaPolicyJson: {
+            urgentMinutes: 60,
+            highMinutes: 240,
+            mediumMinutes: 480,
+            lowMinutes: 1440,
+          },
+          cannedResponsesJson: [
+            {
+              title: "We are looking into this",
+              body: "Thanks for reaching out! We received your request and are working on it now.",
+            },
+            {
+              title: "Need a bit more detail",
+              body: "Could you share a screenshot or exact steps so we can fix this faster?",
+            },
+            {
+              title: "Resolved",
+              body: "This issue has been fixed. Please let us know if you need anything else!",
+            },
+          ],
+          createdBy: context.userId,
+        });
+        return [created];
+      } catch {
+        return existing;
+      }
+    }
+    return existing;
   },
 
   async createQueue(body: unknown) {

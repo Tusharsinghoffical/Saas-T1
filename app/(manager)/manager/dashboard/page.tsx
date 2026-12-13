@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useCallback } from "react";
+import Link from "next/link";
 import {
   Plus,
   TrendingUp,
@@ -24,6 +25,11 @@ import {
   Copy,
   Check,
   UserCheck,
+  FolderKanban,
+  MessageSquare,
+  FileText,
+  LifeBuoy,
+  Search,
 } from "lucide-react";
 import { KanbanBoard } from "@/components/kanban/KanbanBoard";
 import {
@@ -628,6 +634,35 @@ export default function ManagerDashboardPage() {
             Avg cycle time
           </div>
         </div>
+      </div>
+
+      {/* Role-Based Quick Workspace Tools */}
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+        {[
+          { href: "/manager/projects", label: "Projects", sub: "Plan sprints", icon: FolderKanban, color: "text-indigo-500" },
+          { href: "/manager/team", label: "Team & Squad", sub: "Assign tasks", icon: Users, color: "text-blue-500" },
+          { href: "/manager/chat", label: "Team Chat", sub: "@mentions & #tags", icon: MessageSquare, color: "text-emerald-500" },
+          { href: "/manager/docs", label: "Team Docs", sub: "Guides & plans", icon: FileText, color: "text-purple-500" },
+          { href: "/manager/service-desk", label: "Team Help Desk", sub: "Reply to requests", icon: LifeBuoy, color: "text-rose-500" },
+          { href: "/manager/search", label: "Find Anything", sub: "Quick live search", icon: Search, color: "text-amber-500" },
+        ].map((item) => {
+          const Icon = item.icon;
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              className="flex items-center gap-2.5 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm transition hover:border-indigo-400 hover:shadow-md dark:border-slate-800 dark:bg-slate-900/90"
+            >
+              <div className={`rounded-xl bg-slate-100 p-2 dark:bg-slate-800 ${item.color}`}>
+                <Icon className="h-4 w-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-slate-900 dark:text-white truncate">{item.label}</div>
+                <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">{item.sub}</div>
+              </div>
+            </Link>
+          );
+        })}
       </div>
 
       {/* Main View Area */}

@@ -1,4 +1,4 @@
-import { createAdminClient } from "@/infrastructure/supabase/supabaseServer";
+import { createServerDbClient } from "@/infrastructure/supabase/supabaseServer";
 import { DocPage, DocPageVersion, DocSpace } from "../entities/DocSanitizer";
 
 export interface IDocRepository {
@@ -106,7 +106,7 @@ function mapPage(r: any): DocPage {
 
 export class SupabaseDocRepository implements IDocRepository {
   async listSpaces(orgId: string): Promise<DocSpace[]> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data, error } = await (admin as any)
       .from("doc_spaces")
       .select("*")
@@ -118,7 +118,7 @@ export class SupabaseDocRepository implements IDocRepository {
   }
 
   async getSpaceById(spaceId: string, orgId: string): Promise<DocSpace | null> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data } = await (admin as any)
       .from("doc_spaces")
       .select("*")
@@ -137,7 +137,7 @@ export class SupabaseDocRepository implements IDocRepository {
     isPrivate: boolean;
     createdBy: string;
   }): Promise<DocSpace> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data, error } = await (admin as any)
       .from("doc_spaces")
       .insert({
@@ -155,7 +155,7 @@ export class SupabaseDocRepository implements IDocRepository {
   }
 
   async softDeleteSpace(spaceId: string, orgId: string): Promise<void> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     await (admin as any)
       .from("doc_spaces")
       .update({ deleted_at: new Date().toISOString() })
@@ -164,7 +164,7 @@ export class SupabaseDocRepository implements IDocRepository {
   }
 
   async listPages(orgId: string, spaceId: string): Promise<DocPage[]> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data, error } = await (admin as any)
       .from("doc_pages")
       .select("*")
@@ -177,7 +177,7 @@ export class SupabaseDocRepository implements IDocRepository {
   }
 
   async getPageById(pageId: string, orgId: string): Promise<DocPage | null> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data } = await (admin as any)
       .from("doc_pages")
       .select("*")
@@ -200,7 +200,7 @@ export class SupabaseDocRepository implements IDocRepository {
     linkedTaskIds?: string[];
     createdBy: string;
   }): Promise<DocPage> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data, error } = await (admin as any)
       .from("doc_pages")
       .insert({
@@ -234,7 +234,7 @@ export class SupabaseDocRepository implements IDocRepository {
       updatedBy: string;
     }>
   ): Promise<DocPage> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const payload: Record<string, unknown> = { updated_at: new Date().toISOString() };
     if (updates.title !== undefined) payload.title = updates.title;
     if (updates.contentHtml !== undefined) payload.content_html = updates.contentHtml;
@@ -255,7 +255,7 @@ export class SupabaseDocRepository implements IDocRepository {
   }
 
   async softDeletePage(pageId: string, orgId: string): Promise<void> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     await (admin as any)
       .from("doc_pages")
       .update({ deleted_at: new Date().toISOString() })
@@ -264,7 +264,7 @@ export class SupabaseDocRepository implements IDocRepository {
   }
 
   async listVersions(pageId: string, orgId: string): Promise<DocPageVersion[]> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data } = await (admin as any)
       .from("doc_page_versions")
       .select("*")
@@ -292,7 +292,7 @@ export class SupabaseDocRepository implements IDocRepository {
     contentMarkdown: string;
     editedBy: string;
   }): Promise<DocPageVersion> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data: latest } = await (admin as any)
       .from("doc_page_versions")
       .select("version_number")
@@ -330,7 +330,7 @@ export class SupabaseDocRepository implements IDocRepository {
   }
 
   async getVersionById(versionId: string, pageId: string, orgId: string) {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data } = await (admin as any)
       .from("doc_page_versions")
       .select("*")
@@ -352,7 +352,7 @@ export class SupabaseDocRepository implements IDocRepository {
   }
 
   async listComments(pageId: string, orgId: string) {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data } = await (admin as any)
       .from("doc_comments")
       .select("*, profiles:user_id(full_name)")
@@ -370,7 +370,7 @@ export class SupabaseDocRepository implements IDocRepository {
     anchorText?: string | null;
     body: string;
   }) {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data, error } = await (admin as any)
       .from("doc_comments")
       .insert({
@@ -387,7 +387,7 @@ export class SupabaseDocRepository implements IDocRepository {
   }
 
   async deleteComment(commentId: string, orgId: string, userId: string, isAdmin: boolean) {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     let q = (admin as any)
       .from("doc_comments")
       .update({ deleted_at: new Date().toISOString() })
@@ -398,7 +398,7 @@ export class SupabaseDocRepository implements IDocRepository {
   }
 
   async listWhiteboards(orgId: string, spaceId?: string | null) {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     let q = (admin as any)
       .from("whiteboards")
       .select("*")
@@ -418,7 +418,7 @@ export class SupabaseDocRepository implements IDocRepository {
     canvasJson: Record<string, unknown>;
     createdBy: string;
   }) {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     if (input.id) {
       const { data, error } = await (admin as any)
         .from("whiteboards")

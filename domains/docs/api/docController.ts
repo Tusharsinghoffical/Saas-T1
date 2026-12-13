@@ -66,7 +66,29 @@ export const docController = {
   async listSpaces() {
     const context = await requireRole(["admin", "manager", "employee"]);
     await assertOrgFeatureEnabledUseCase(context, "docs_wiki");
-    return await docRepository.listSpaces(context.orgId);
+    const existing = await docRepository.listSpaces(context.orgId);
+    if (existing.length > 0) return existing;
+    try {
+      const starterSpace = await docRepository.createSpace({
+        orgId: context.orgId,
+        key: "TEAM",
+        name: "Team Notes & Guides",
+        description: "Shared team guides, meeting notes, and SOPs.",
+        isPrivate: false,
+        createdBy: context.userId,
+      });
+      await createDocPageUseCase(context, {
+        spaceId: starterSpace.id,
+        title: "Welcome to Team Docs",
+        contentMarkdown:
+          "# Welcome to Team Docs\n\nUse this space to write guides, meeting notes, and checklists.\n\n- Tag teammates with @name\n- Add topic tags like #onboarding #sop #notes\n- Save versions automatically every time you click Save",
+        contentHtml:
+          "<h1>Welcome to Team Docs</h1><p>Use this space to write guides, meeting notes, and checklists.</p><ul><li>Tag teammates with @name</li><li>Add topic tags like #onboarding #sop #notes</li><li>Save versions automatically every time you click Save</li></ul>",
+      }).catch(() => null);
+      return [starterSpace];
+    } catch {
+      return existing;
+    }
   },
 
   async createSpace(body: unknown) {

@@ -1,5 +1,5 @@
 import {
-  createAdminClient,
+  createServerDbClient,
   createClient,
 } from "@/infrastructure/supabase/supabaseServer";
 import {
@@ -65,7 +65,7 @@ export class SupabaseViewRepository implements IViewRepository {
   }
 
   async getViewById(viewId: string, orgId: string): Promise<ProjectView | null> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data, error } = await (admin as any)
       .from("project_views")
       .select("*")
@@ -88,7 +88,7 @@ export class SupabaseViewRepository implements IViewRepository {
     isShared: boolean;
     config: ProjectViewConfig;
   }): Promise<ProjectView> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     if (input.id) {
       const { data, error } = await (admin as any)
         .from("project_views")
@@ -127,7 +127,7 @@ export class SupabaseViewRepository implements IViewRepository {
   }
 
   async softDeleteView(viewId: string, orgId: string): Promise<void> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { error } = await (admin as any)
       .from("project_views")
       .update({

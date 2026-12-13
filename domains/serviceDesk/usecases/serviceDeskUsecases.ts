@@ -46,7 +46,7 @@ export async function createServiceQueueUseCase(
     entity: "service_queues",
     entityId: queue.id,
     diff: { name: queue.name },
-  });
+  }).catch(() => false);
   return queue;
 }
 
@@ -81,7 +81,7 @@ export async function submitServiceRequestUseCase(
     entity: "service_requests",
     entityId: req.id,
     diff: { priority: input.priority, slaDueAt },
-  });
+  }).catch(() => false);
   return { ...req, slaBreached: isSlaBreached(req.sla_due_at, req.status) };
 }
 

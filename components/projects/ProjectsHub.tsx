@@ -98,10 +98,12 @@ export function ProjectsHub({ role, basePath }: ProjectsHubProps) {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-2.5">
             <FolderKanban className="h-6 w-6 text-indigo-600 dark:text-indigo-400" />
-            Projects & Workspaces
+            Projects &amp; Sprints
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Structured spaces with custom issue keys, sprints, timelines, workflows, and custom fields.
+            {canManage
+              ? "Group your team's tasks into projects with sprints, timelines, and status boards."
+              : "Open a project to see team tasks, sprint goals, and track your work."}
           </p>
         </div>
         {canManage && !flagDisabled && (

@@ -18,6 +18,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { fetchWithSession } from "@/lib/http/authFetch";
+import { createClient } from "@/infrastructure/supabase/supabaseClient";
 import type {
   IssueType,
   ProjectDetailBundle,
@@ -116,7 +117,10 @@ export function ProjectWorkspace({
       }
       setDetail(projJson.data);
       if (tasksJson?.success) {
-        setTasks(tasksJson.data?.tasks || []);
+        const taskList = Array.isArray(tasksJson.data)
+          ? tasksJson.data
+          : tasksJson.data?.tasks || [];
+        setTasks(taskList);
       }
       if (sprintsJson?.success) setSprints(sprintsJson.data || []);
       if (viewsJson?.success) setViews(viewsJson.data || []);
@@ -130,6 +134,26 @@ export function ProjectWorkspace({
   useEffect(() => {
     loadAll();
   }, [loadAll]);
+
+  useEffect(() => {
+    const supabase = createClient();
+    const channel = supabase
+      .channel(`project-sync-${projectId}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "tasks" },
+        () => loadAll()
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "sprints" },
+        () => loadAll()
+      )
+      .subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [projectId, loadAll]);
 
   const handleInlineUpdate = async (taskId: string, patch: Record<string, unknown>) => {
     setError(null);
@@ -286,6 +310,16 @@ export function ProjectWorkspace({
         </div>
       </div>
 
+      {/* Role-based simple guide */}
+      <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/70 px-4 py-2.5 text-xs text-indigo-900 dark:border-indigo-900/60 dark:bg-indigo-950/30 dark:text-indigo-200">
+        <span className="font-semibold">How this project works ({role}): </span>
+        {role === "admin"
+          ? "Create tasks and sprints, manage project settings, and track team progress across Board, List, Calendar, and Timeline views."
+          : role === "manager"
+            ? "Plan sprints, add tasks or bugs, assign teammates, and review progress across views."
+            : "Click any task to view details, update your progress (To Do → In Progress → In Review → Done), log hours, or check sprint dates."}
+      </div>
+
       {/* Tabs + Save View control */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
         <div className="flex flex-wrap items-center gap-1.5">
@@ -294,8 +328,8 @@ export function ProjectWorkspace({
             { id: "list", label: "List / Table", icon: Table2 },
             { id: "calendar", label: "Calendar", icon: Calendar },
             { id: "timeline", label: "Timeline", icon: CalendarRange },
-            { id: "backlog", label: "Backlog & Sprints", icon: ListChecks },
-            { id: "settings", label: "Settings & Import", icon: Settings },
+            { id: "backlog", label: "Sprints & Backlog", icon: ListChecks },
+            ...(canManage ? [{ id: "settings", label: "Settings & Import", icon: Settings }] : []),
           ].map((tab) => {
             const Icon = tab.icon;
             return (

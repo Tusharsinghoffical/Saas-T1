@@ -1,5 +1,5 @@
 import {
-  createAdminClient,
+  createServerDbClient,
   createClient,
 } from "@/infrastructure/supabase/supabaseServer";
 import {
@@ -204,6 +204,47 @@ export class SupabaseSearchRepository implements ISearchRepository {
       }
     }
 
+    if (scope === "all" || scope === "docs") {
+      const { data: docRows } = await (supabase as any)
+        .from("doc_pages")
+        .select("id, space_id, title, content_markdown, updated_at")
+        .eq("org_id", orgId)
+        .is("deleted_at", null)
+        .or(`title.ilike.%${q}%,content_markdown.ilike.%${q}%`)
+        .limit(perSourceLimit);
+
+      for (const d of docRows || []) {
+        hits.push({
+          id: d.id,
+          entityType: "doc",
+          title: d.title || "Untitled Note",
+          subtitle: (d.content_markdown || "").slice(0, 100) || "Team Doc",
+          updatedAt: d.updated_at,
+        });
+      }
+    }
+
+    if (scope === "all" || scope === "messages") {
+      const { data: msgRows } = await (supabase as any)
+        .from("messages")
+        .select("id, channel_id, body, created_at")
+        .eq("org_id", orgId)
+        .is("deleted_at", null)
+        .ilike("body", `%${q}%`)
+        .order("created_at", { ascending: false })
+        .limit(perSourceLimit);
+
+      for (const m of msgRows || []) {
+        hits.push({
+          id: m.id,
+          entityType: "message",
+          title: (m.body || "").slice(0, 120),
+          subtitle: "Team Chat message",
+          updatedAt: m.created_at,
+        });
+      }
+    }
+
     return hits.slice(0, limit);
   }
 
@@ -211,7 +252,7 @@ export class SupabaseSearchRepository implements ISearchRepository {
     orgId: string,
     limit: number = 500
   ): Promise<TqlMatchableTask[]> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data, error } = await (admin as any)
       .from("tasks")
       .select(
@@ -263,7 +304,7 @@ export class SupabaseSearchRepository implements ISearchRepository {
   }
 
   async getSavedFilterById(filterId: string, orgId: string): Promise<SavedFilter | null> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data } = await (admin as any)
       .from("saved_filters")
       .select("*")
@@ -284,7 +325,7 @@ export class SupabaseSearchRepository implements ISearchRepository {
     isShared: boolean;
     isQuickFilter: boolean;
   }): Promise<SavedFilter> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     if (input.id) {
       const { data, error } = await (admin as any)
         .from("saved_filters")
@@ -322,7 +363,7 @@ export class SupabaseSearchRepository implements ISearchRepository {
   }
 
   async softDeleteSavedFilter(filterId: string, orgId: string): Promise<void> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { error } = await (admin as any)
       .from("saved_filters")
       .update({ deleted_at: new Date().toISOString(), updated_at: new Date().toISOString() })
@@ -332,7 +373,7 @@ export class SupabaseSearchRepository implements ISearchRepository {
   }
 
   async listFilterSubscriptions(orgId: string, userId: string): Promise<FilterSubscription[]> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data, error } = await (admin as any)
       .from("filter_subscriptions")
       .select("*")
@@ -345,7 +386,7 @@ export class SupabaseSearchRepository implements ISearchRepository {
   }
 
   async countUserSubscriptions(orgId: string, userId: string): Promise<number> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { count } = await (admin as any)
       .from("filter_subscriptions")
       .select("id", { count: "exact", head: true })
@@ -362,7 +403,7 @@ export class SupabaseSearchRepository implements ISearchRepository {
     frequency: "daily" | "weekly";
     nextRunAt: string;
   }): Promise<FilterSubscription> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data, error } = await (admin as any)
       .from("filter_subscriptions")
       .insert({
@@ -380,7 +421,7 @@ export class SupabaseSearchRepository implements ISearchRepository {
   }
 
   async softDeleteFilterSubscription(subId: string, orgId: string, userId: string): Promise<void> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { error } = await (admin as any)
       .from("filter_subscriptions")
       .update({ deleted_at: new Date().toISOString(), is_active: false })
@@ -391,7 +432,7 @@ export class SupabaseSearchRepository implements ISearchRepository {
   }
 
   async listDueSubscriptions(nowIso: string) {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data, error } = await (admin as any)
       .from("filter_subscriptions")
       .select(
@@ -421,7 +462,7 @@ export class SupabaseSearchRepository implements ISearchRepository {
     sentAt: string,
     nextRunAt: string
   ): Promise<void> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     await (admin as any)
       .from("filter_subscriptions")
       .update({ last_sent_at: sentAt, next_run_at: nextRunAt })
@@ -455,7 +496,7 @@ export class SupabaseSearchRepository implements ISearchRepository {
     queryText: string,
     scope: SearchScope
   ): Promise<void> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     await (admin as any).from("recent_searches").insert({
       org_id: orgId,
       user_id: userId,

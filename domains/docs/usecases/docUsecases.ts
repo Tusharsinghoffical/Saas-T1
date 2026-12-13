@@ -39,7 +39,7 @@ export async function createDocSpaceUseCase(
     entity: "doc_spaces",
     entityId: space.id,
     diff: { key: space.key, name: space.name },
-  });
+  }).catch(() => false);
   return space;
 }
 
@@ -92,7 +92,7 @@ export async function createDocPageUseCase(
     entity: "doc_pages",
     entityId: page.id,
     diff: { title: page.title, spaceId: page.spaceId },
-  });
+  }).catch(() => false);
   return page;
 }
 
@@ -140,7 +140,7 @@ export async function updateDocPageUseCase(
     entity: "doc_pages",
     entityId: pageId,
     diff: { title: updated.title },
-  });
+  }).catch(() => false);
   return updated;
 }
 
@@ -170,7 +170,7 @@ export async function restoreDocVersionUseCase(
     entity: "doc_pages",
     entityId: pageId,
     diff: { versionNumber: version.versionNumber },
-  });
+  }).catch(() => false);
   return restored;
 }
 

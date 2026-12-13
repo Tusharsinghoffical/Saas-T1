@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useCallback } from "react";
+import Link from "next/link";
 import {
   Clock,
   Calendar,
@@ -33,6 +34,10 @@ import {
   Tag,
   X,
   BadgeCheck,
+  FolderKanban,
+  FileText,
+  Video,
+  LifeBuoy,
 } from "lucide-react";
 import { TaskDetail } from "@/components/tasks/TaskDetail";
 import { type KanbanTaskItem } from "@/components/tasks/TaskCard";
@@ -316,7 +321,7 @@ function TaskLinearRow({ task, onOpen, onStatusChange }: TaskRowProps) {
                 }`}
               >
                 <Clock className="h-3.5 w-3.5 flex-shrink-0" />
-                <span>{dateInfo.label}</span>
+                <span>{isCompleted ? "Completed" : dateInfo.label}</span>
               </div>
             )}
 
@@ -970,7 +975,7 @@ export default function EmployeeDashboardPage() {
                 {/* Team Tag */}
                 <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-indigo-200">
                   <Briefcase className="h-3 w-3 text-amber-400" />
-                  <span>{employeeProfile.teamName || "General Squad"}</span>
+                  <span>Team: {employeeProfile.teamName || "General Squad"}</span>
                 </span>
 
                 {/* Email Tag */}
@@ -1127,6 +1132,35 @@ export default function EmployeeDashboardPage() {
           </div>
         </div>
 
+      </div>
+
+      {/* ── Quick Workspace Shortcuts ── */}
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+        {[
+          { href: "/employee/projects", label: "Projects", sub: "Boards & tasks", icon: FolderKanban, color: "text-indigo-500" },
+          { href: "/employee/chat", label: "Team Chat", sub: "@mentions & #tags", icon: MessageSquare, color: "text-blue-500" },
+          { href: "/employee/docs", label: "Notes & Docs", sub: "Guides & notes", icon: FileText, color: "text-emerald-500" },
+          { href: "/employee/media", label: "Quick Calls", sub: "Calls & voice clips", icon: Video, color: "text-purple-500" },
+          { href: "/employee/search", label: "Find Anything", sub: "Quick live search", icon: Search, color: "text-amber-500" },
+          { href: "/employee/service-desk", label: "Help Desk", sub: "Ask IT or Manager", icon: LifeBuoy, color: "text-rose-500" },
+        ].map((item) => {
+          const Icon = item.icon;
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              className="flex items-center gap-2.5 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm transition hover:border-indigo-400 hover:shadow-md dark:border-slate-800 dark:bg-slate-900/90"
+            >
+              <div className={`rounded-xl bg-slate-100 p-2 dark:bg-slate-800 ${item.color}`}>
+                <Icon className="h-4 w-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-slate-900 dark:text-white truncate">{item.label}</div>
+                <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">{item.sub}</div>
+              </div>
+            </Link>
+          );
+        })}
       </div>
 
       {/* ── Filter Toolbar & View Switcher ── */}

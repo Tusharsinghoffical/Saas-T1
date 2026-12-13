@@ -1,4 +1,4 @@
-import { createAdminClient } from "@/infrastructure/supabase/supabaseServer";
+import { createServerDbClient } from "@/infrastructure/supabase/supabaseServer";
 
 export interface IServiceDeskRepository {
   listQueues(orgId: string): Promise<any[]>;
@@ -40,7 +40,7 @@ export interface IServiceDeskRepository {
 
 export class SupabaseServiceDeskRepository implements IServiceDeskRepository {
   async listQueues(orgId: string): Promise<any[]> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data, error } = await (admin.from("service_queues") as any)
       .select("*")
       .eq("org_id", orgId)
@@ -51,7 +51,7 @@ export class SupabaseServiceDeskRepository implements IServiceDeskRepository {
   }
 
   async getQueueById(queueId: string, orgId: string): Promise<any | null> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data } = await (admin.from("service_queues") as any)
       .select("*")
       .eq("id", queueId)
@@ -68,7 +68,7 @@ export class SupabaseServiceDeskRepository implements IServiceDeskRepository {
     cannedResponsesJson: Array<{ title: string; body: string }>;
     createdBy: string;
   }): Promise<any> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data, error } = await (admin.from("service_queues") as any)
       .insert({
         org_id: input.orgId,
@@ -84,7 +84,7 @@ export class SupabaseServiceDeskRepository implements IServiceDeskRepository {
   }
 
   async listRequests(orgId: string, requesterFilterId?: string): Promise<any[]> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     let q = (admin.from("service_requests") as any)
       .select("*")
       .eq("org_id", orgId)
@@ -100,7 +100,7 @@ export class SupabaseServiceDeskRepository implements IServiceDeskRepository {
   }
 
   async getRequestById(requestId: string, orgId: string): Promise<any | null> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data } = await (admin.from("service_requests") as any)
       .select("*")
       .eq("id", requestId)
@@ -119,7 +119,7 @@ export class SupabaseServiceDeskRepository implements IServiceDeskRepository {
     priority: "low" | "medium" | "high" | "urgent";
     slaDueAt: string;
   }): Promise<any> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data, error } = await (admin.from("service_requests") as any)
       .insert({
         org_id: input.orgId,
@@ -141,7 +141,7 @@ export class SupabaseServiceDeskRepository implements IServiceDeskRepository {
     orgId: string,
     status: "open" | "in_progress" | "resolved" | "closed"
   ): Promise<any> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data, error } = await (admin.from("service_requests") as any)
       .update({ status, updated_at: new Date().toISOString() })
       .eq("id", requestId)
@@ -157,7 +157,7 @@ export class SupabaseServiceDeskRepository implements IServiceDeskRepository {
     orgId: string,
     includeInternal: boolean
   ): Promise<any[]> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     let q = (admin.from("service_request_comments") as any)
       .select("*")
       .eq("org_id", orgId)
@@ -178,7 +178,7 @@ export class SupabaseServiceDeskRepository implements IServiceDeskRepository {
     body: string;
     isInternal: boolean;
   }): Promise<any> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data, error } = await (admin.from("service_request_comments") as any)
       .insert({
         org_id: input.orgId,

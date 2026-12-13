@@ -1,5 +1,5 @@
 import {
-  createAdminClient,
+  createServerDbClient,
   createClient,
 } from "@/infrastructure/supabase/supabaseServer";
 import { Sprint, SprintState } from "../entities/Sprint";
@@ -89,7 +89,7 @@ export class SupabaseSprintRepository implements ISprintRepository {
   }
 
   async getSprintById(sprintId: string, orgId: string): Promise<Sprint | null> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data, error } = await (admin as any)
       .from("sprints")
       .select("*")
@@ -103,7 +103,7 @@ export class SupabaseSprintRepository implements ISprintRepository {
   }
 
   async getActiveSprintForProject(projectId: string, orgId: string): Promise<Sprint | null> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data, error } = await (admin as any)
       .from("sprints")
       .select("*")
@@ -127,7 +127,7 @@ export class SupabaseSprintRepository implements ISprintRepository {
     endDate?: string | null;
     createdBy: string;
   }): Promise<Sprint> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data, error } = await (admin as any)
       .from("sprints")
       .insert({
@@ -163,7 +163,7 @@ export class SupabaseSprintRepository implements ISprintRepository {
       completedAt: string | null;
     }>
   ): Promise<Sprint> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const payload: Record<string, unknown> = {
       updated_at: new Date().toISOString(),
     };
@@ -191,7 +191,7 @@ export class SupabaseSprintRepository implements ISprintRepository {
   }
 
   async softDeleteSprint(sprintId: string, orgId: string): Promise<void> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     await (admin as any)
       .from("tasks")
       .update({ sprint_id: null, updated_at: new Date().toISOString() })
@@ -214,7 +214,7 @@ export class SupabaseSprintRepository implements ISprintRepository {
     sprintId: string,
     orgId: string
   ): Promise<Array<{ id: string; status: string; storyPoints: number | null }>> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data, error } = await (admin as any)
       .from("tasks")
       .select("id, status, story_points")
@@ -236,7 +236,7 @@ export class SupabaseSprintRepository implements ISprintRepository {
     targetSprintId: string | null
   ): Promise<void> {
     if (taskIds.length === 0) return;
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { error } = await (admin as any)
       .from("tasks")
       .update({
@@ -253,7 +253,7 @@ export class SupabaseSprintRepository implements ISprintRepository {
     taskId: string,
     orgId: string
   ): Promise<{ id: string; projectId: string | null; backlogRank: number; sprintId: string | null } | null> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data, error } = await (admin as any)
       .from("tasks")
       .select("id, project_id, backlog_rank, sprint_id")
@@ -272,7 +272,7 @@ export class SupabaseSprintRepository implements ISprintRepository {
   }
 
   async getTaskRank(taskId: string, orgId: string): Promise<number | null> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data, error } = await (admin as any)
       .from("tasks")
       .select("backlog_rank")
@@ -291,7 +291,7 @@ export class SupabaseSprintRepository implements ISprintRepository {
     backlogRank: number,
     sprintId?: string | null
   ): Promise<void> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const payload: Record<string, unknown> = {
       backlog_rank: backlogRank,
       updated_at: new Date().toISOString(),

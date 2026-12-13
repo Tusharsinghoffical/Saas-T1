@@ -9,7 +9,7 @@ export type SearchScope =
 
 export interface SearchHit {
   id: string;
-  entityType: "task" | "comment" | "file" | "project";
+  entityType: "task" | "comment" | "file" | "project" | "doc" | "message";
   title: string;
   subtitle?: string | null;
   issueKey?: string | null;

@@ -1,9 +1,21 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Bell, Clock, Globe, LifeBuoy, MessageSquare, Plus } from "lucide-react";
+import {
+  Bell,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  Globe,
+  LifeBuoy,
+  MessageSquare,
+  Plus,
+  Radio,
+} from "lucide-react";
 import { SupportedLocale, t } from "@/shared/i18n/translations";
 import { FeatureDisabledCard } from "@/components/ui/FeatureDisabledCard";
+import { fetchWithSession } from "@/lib/http/authFetch";
+import { createClient } from "@/infrastructure/supabase/supabaseClient";
 
 interface QueueItem {
   id: string;
@@ -29,6 +41,13 @@ interface CommentItem {
   created_at: string;
 }
 
+const STATUS_LABELS: Record<string, string> = {
+  open: "Open",
+  in_progress: "Being Worked On",
+  resolved: "Resolved",
+  closed: "Closed",
+};
+
 export function ServiceDeskWorkspace({ role }: { role: "admin" | "manager" | "employee" }) {
   const [locale, setLocale] = useState<SupportedLocale>("en");
   const [queues, setQueues] = useState<QueueItem[]>([]);
@@ -40,7 +59,7 @@ export function ServiceDeskWorkspace({ role }: { role: "admin" | "manager" | "em
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
-  // New Queue
+  // New Queue (Admin / Manager only)
   const [newQueueName, setNewQueueName] = useState("");
 
   // New Request
@@ -53,7 +72,8 @@ export function ServiceDeskWorkspace({ role }: { role: "admin" | "manager" | "em
   const [commentBody, setCommentBody] = useState("");
   const [isInternalNote, setIsInternalNote] = useState(false);
 
-  // Notification Preferences
+  // Notification Preferences (optional collapsible)
+  const [showPrefs, setShowPrefs] = useState(false);
   const [digestFreq, setDigestFreq] = useState<"immediate" | "hourly" | "daily" | "off">("immediate");
   const [quietStart, setQuietStart] = useState("22:00");
   const [quietEnd, setQuietEnd] = useState("07:00");
@@ -65,25 +85,33 @@ export function ServiceDeskWorkspace({ role }: { role: "admin" | "manager" | "em
     [requests, selectedReqId]
   );
 
+  const activeQueue = useMemo(
+    () => queues.find((q) => q.id === selectedRequest?.queue_id) ?? null,
+    [queues, selectedRequest]
+  );
+
   const loadAll = useCallback(async () => {
     setErrorMsg(null);
     try {
-      const qRes = await fetch("/api/v1/service-desk/queues", { cache: "no-store" });
+      const qRes = await fetchWithSession("/api/v1/service-desk/queues", { cache: "no-store" });
       if (qRes.status === 403) {
         const qj = await qRes.json().catch(() => ({}));
-        setFlagMsg(qj?.error || "Service Desk feature flag (service_desk) is disabled.");
+        setFlagMsg(qj?.error || "Help Desk is turned off for your organization.");
+        return;
+      }
+      if (!qRes.ok) {
+        const qj = await qRes.json().catch(() => ({}));
+        setErrorMsg(qj?.error || "Could not load Help Desk right now.");
         return;
       }
       setFlagMsg(null);
-      if (qRes.ok) {
-        const qList: QueueItem[] = (await qRes.json()).data ?? [];
-        setQueues(qList);
-        if (qList.length > 0 && !reqQueueId) setReqQueueId(qList[0].id);
-      }
+      const qList: QueueItem[] = (await qRes.json()).data ?? [];
+      setQueues(qList);
+      if (qList.length > 0 && !reqQueueId) setReqQueueId(qList[0].id);
 
       const [rRes, pRes] = await Promise.all([
-        fetch("/api/v1/service-desk/requests", { cache: "no-store" }),
-        fetch("/api/v1/notifications/preferences", { cache: "no-store" }),
+        fetchWithSession("/api/v1/service-desk/requests", { cache: "no-store" }),
+        fetchWithSession("/api/v1/notifications/preferences", { cache: "no-store" }),
       ]);
 
       if (rRes.ok) {
@@ -101,7 +129,7 @@ export function ServiceDeskWorkspace({ role }: { role: "admin" | "manager" | "em
         }
       }
     } catch {
-      setErrorMsg("Network error loading Service Desk workspace.");
+      setErrorMsg("Network error loading Help Desk.");
     }
   }, [reqQueueId, selectedReqId]);
 
@@ -110,9 +138,10 @@ export function ServiceDeskWorkspace({ role }: { role: "admin" | "manager" | "em
       setComments([]);
       return;
     }
-    const res = await fetch(`/api/v1/service-desk/comments?requestId=${encodeURIComponent(requestId)}`, {
-      cache: "no-store",
-    });
+    const res = await fetchWithSession(
+      `/api/v1/service-desk/comments?requestId=${encodeURIComponent(requestId)}`,
+      { cache: "no-store" }
+    );
     if (res.ok) {
       setComments((await res.json()).data ?? []);
     }
@@ -126,32 +155,61 @@ export function ServiceDeskWorkspace({ role }: { role: "admin" | "manager" | "em
     if (selectedReqId) loadComments(selectedReqId);
   }, [selectedReqId, loadComments]);
 
+  // Live Sync on requests & replies
+  useEffect(() => {
+    const supabase = createClient();
+    const ch = supabase
+      .channel("help-desk-sync")
+      .on("postgres_changes", { event: "*", schema: "public", table: "service_requests" }, () => {
+        loadAll();
+      })
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "service_request_comments" },
+        () => {
+          if (selectedReqId) loadComments(selectedReqId);
+        }
+      )
+      .subscribe();
+    return () => {
+      supabase.removeChannel(ch);
+    };
+  }, [loadAll, loadComments, selectedReqId]);
+
   const handleCreateQueue = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await fetch("/api/v1/service-desk/queues", {
+    const res = await fetchWithSession("/api/v1/service-desk/queues", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         name: newQueueName.trim(),
         cannedResponsesJson: [
-          { title: "Acknowledge", body: "Thanks for contacting support. We are reviewing your request." },
+          {
+            title: "Working on it",
+            body: "Thanks for reaching out! We received your request and are reviewing it.",
+          },
+          {
+            title: "Resolved",
+            body: "Your request has been resolved. Let us know if you need more help.",
+          },
         ],
       }),
     });
     const json = await res.json();
     if (!res.ok) {
-      setErrorMsg(json?.error || "Failed to create queue.");
+      setErrorMsg(json?.error || "Failed to create category.");
       return;
     }
     setNewQueueName("");
-    setStatusMsg("Service queue created.");
+    setStatusMsg("Support category added.");
     await loadAll();
   };
 
   const handleSubmitRequest = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!reqQueueId) return;
-    const res = await fetch("/api/v1/service-desk/requests", {
+    setErrorMsg(null);
+    const res = await fetchWithSession("/api/v1/service-desk/requests", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -163,19 +221,38 @@ export function ServiceDeskWorkspace({ role }: { role: "admin" | "manager" | "em
     });
     const json = await res.json();
     if (!res.ok) {
-      setErrorMsg(json?.error || "Failed to submit request.");
+      setErrorMsg(json?.error || "Failed to send request.");
       return;
     }
     setReqSubject("");
     setReqDescription("");
-    setStatusMsg("Service request submitted with SLA timer.");
+    setStatusMsg("Help request sent! Our team can see it now.");
     await loadAll();
+    if (json.data?.id) setSelectedReqId(json.data.id);
+  };
+
+  const handleStatusChange = async (
+    requestId: string,
+    status: "open" | "in_progress" | "resolved" | "closed"
+  ) => {
+    const res = await fetchWithSession("/api/v1/service-desk/requests", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ requestId, status }),
+    });
+    if (res.ok) {
+      setStatusMsg(`Marked request as ${STATUS_LABELS[status] || status}.`);
+      await loadAll();
+    } else {
+      const j = await res.json().catch(() => ({}));
+      setErrorMsg(j?.error || "Could not update status.");
+    }
   };
 
   const handleAddComment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedReqId || !commentBody.trim()) return;
-    const res = await fetch("/api/v1/service-desk/comments", {
+    const res = await fetchWithSession("/api/v1/service-desk/comments", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -186,16 +263,17 @@ export function ServiceDeskWorkspace({ role }: { role: "admin" | "manager" | "em
     });
     const json = await res.json();
     if (!res.ok) {
-      setErrorMsg(json?.error || "Failed to post comment.");
+      setErrorMsg(json?.error || "Failed to send reply.");
       return;
     }
     setCommentBody("");
+    setIsInternalNote(false);
     await loadComments(selectedReqId);
   };
 
   const handleSavePreferences = async (nextLocale: SupportedLocale = locale) => {
     setErrorMsg(null);
-    const res = await fetch("/api/v1/notifications/preferences", {
+    const res = await fetchWithSession("/api/v1/notifications/preferences", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -211,7 +289,7 @@ export function ServiceDeskWorkspace({ role }: { role: "admin" | "manager" | "em
       return;
     }
     setLocale(nextLocale);
-    setStatusMsg("Preferences & locale saved.");
+    setStatusMsg("Settings saved.");
   };
 
   if (flagMsg) {
@@ -228,12 +306,32 @@ export function ServiceDeskWorkspace({ role }: { role: "admin" | "manager" | "em
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900/70">
         <div className="flex items-center gap-3">
-          <LifeBuoy className="h-6 w-6 text-indigo-400" />
+          <div className="rounded-xl bg-indigo-500/10 p-2.5 text-indigo-600 dark:text-indigo-400">
+            <LifeBuoy className="h-6 w-6" />
+          </div>
           <div>
-            <h1 className="text-xl font-bold text-white">{t(locale, "serviceDesk.title")}</h1>
-            <p className="text-xs text-slate-400">{t(locale, "serviceDesk.subtitle")}</p>
+            <div className="flex items-center gap-2">
+              <h1 className="text-xl font-bold text-slate-900 dark:text-white">
+                {role === "admin"
+                  ? "Company Help Desk & Support Queues"
+                  : role === "manager"
+                    ? "Team Help Desk"
+                    : "Help Desk"}
+              </h1>
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-300">
+                <Radio className="h-2.5 w-2.5 animate-pulse" />
+                Live
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {role === "admin"
+                ? "Create support categories, reply to team requests, use quick replies, and update ticket status."
+                : role === "manager"
+                  ? "View and answer help requests from your team and update progress."
+                  : "Ask IT, HR, or your Manager for help and track answers live."}
+            </p>
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -241,210 +339,284 @@ export function ServiceDeskWorkspace({ role }: { role: "admin" | "manager" | "em
           <button
             type="button"
             onClick={() => handleSavePreferences(locale === "en" ? "hi" : "en")}
-            className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200"
+            className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
           >
-            Locale: {locale.toUpperCase()}
+            Language: {locale === "hi" ? "Hindi" : "English"}
           </button>
         </div>
       </div>
 
       {errorMsg && (
-        <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2 text-xs text-rose-300">
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
           {errorMsg}
         </div>
       )}
       {statusMsg && (
-        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-xs text-emerald-300">
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-xs text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300">
           {statusMsg}
         </div>
       )}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        {/* Left: Queues & Submit Request */}
-        <div className="space-y-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-4 lg:col-span-4">
+        {/* Left: Ask for Help (+ Queue creator for Admin/Manager only) */}
+        <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900/60 lg:col-span-4">
           {isAgent && (
-            <form onSubmit={handleCreateQueue} className="flex gap-1.5">
-              <input
-                value={newQueueName}
-                onChange={(e) => setNewQueueName(e.target.value)}
-                placeholder="New queue (e.g. IT Helpdesk)"
-                className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
-                required
-              />
-              <button
-                type="submit"
-                className="flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1.5 text-xs font-medium text-white"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                {t(locale, "serviceDesk.createQueue")}
-              </button>
+            <form onSubmit={handleCreateQueue} className="space-y-2 border-b border-slate-100 pb-3 dark:border-slate-800">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Add Support Category
+              </h2>
+              <div className="flex gap-1.5">
+                <input
+                  value={newQueueName}
+                  onChange={(e) => setNewQueueName(e.target.value)}
+                  placeholder="e.g. IT Help, HR, Access..."
+                  className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                  required
+                />
+                <button
+                  type="submit"
+                  className="flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-500"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Add
+                </button>
+              </div>
             </form>
           )}
 
-          <form onSubmit={handleSubmitRequest} className="space-y-2 border-t border-slate-800 pt-3">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              {t(locale, "serviceDesk.submitRequest")}
+          <form onSubmit={handleSubmitRequest} className="space-y-2.5">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              {isAgent ? "Create Help Request" : "Ask for Help"}
             </h2>
-            <select
-              value={reqQueueId}
-              onChange={(e) => setReqQueueId(e.target.value)}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
-            >
-              {queues.length === 0 && <option value="">No queues available</option>}
-              {queues.map((q) => (
-                <option key={q.id} value={q.id}>
-                  {q.name}
-                </option>
-              ))}
-            </select>
+            <div>
+              <label className="mb-1 block text-[11px] text-slate-500">Category</label>
+              <select
+                value={reqQueueId}
+                onChange={(e) => setReqQueueId(e.target.value)}
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+              >
+                {queues.length === 0 && <option value="">No support category yet</option>}
+                {queues.map((q) => (
+                  <option key={q.id} value={q.id}>
+                    {q.name}
+                  </option>
+                ))}
+              </select>
+            </div>
             <input
               value={reqSubject}
               onChange={(e) => setReqSubject(e.target.value)}
-              placeholder="Request subject"
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
+              placeholder="What do you need help with?"
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
               required
             />
             <textarea
-              rows={2}
+              rows={3}
               value={reqDescription}
               onChange={(e) => setReqDescription(e.target.value)}
-              placeholder="Describe the issue..."
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white"
+              placeholder="Explain your problem in simple words..."
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
             />
             <div className="flex gap-2">
               <select
                 value={reqPriority}
                 onChange={(e) => setReqPriority(e.target.value as any)}
-                className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white"
+                className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
               >
-                <option value="low">Low</option>
-                <option value="medium">Medium</option>
+                <option value="low">Low Priority</option>
+                <option value="medium">Normal</option>
                 <option value="high">High</option>
                 <option value="urgent">Urgent</option>
               </select>
               <button
                 type="submit"
                 disabled={!reqQueueId}
-                className="flex-1 rounded-lg bg-emerald-600 py-1.5 text-xs font-semibold text-white disabled:opacity-40"
+                className="flex-1 rounded-lg bg-emerald-600 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-40"
               >
-                Submit
+                Send Request
               </button>
             </div>
           </form>
 
-          {/* Quiet Hours & Digest */}
-          <div className="space-y-2 border-t border-slate-800 pt-3 text-xs">
-            <div className="flex items-center gap-1.5 font-semibold text-slate-300">
-              <Bell className="h-3.5 w-3.5 text-indigo-400" />
-              {t(locale, "notifications.quietHours")}
-            </div>
-            <div className="grid grid-cols-3 gap-1.5">
-              <select
-                value={digestFreq}
-                onChange={(e) => setDigestFreq(e.target.value as any)}
-                className="rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-white"
+          {isAgent && (
+            <div className="border-t border-slate-100 pt-3 text-xs dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setShowPrefs((v) => !v)}
+                className="flex w-full items-center justify-between font-semibold text-slate-600 dark:text-slate-300"
               >
-                <option value="immediate">Immediate</option>
-                <option value="hourly">Hourly</option>
-                <option value="daily">Daily</option>
-                <option value="off">Off</option>
-              </select>
-              <input
-                value={quietStart}
-                onChange={(e) => setQuietStart(e.target.value)}
-                placeholder="22:00"
-                className="rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-white"
-              />
-              <input
-                value={quietEnd}
-                onChange={(e) => setQuietEnd(e.target.value)}
-                placeholder="07:00"
-                className="rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-white"
-              />
+                <span className="flex items-center gap-1.5">
+                  <Bell className="h-3.5 w-3.5 text-indigo-500" />
+                  {t(locale, "notifications.quietHours")}
+                </span>
+                {showPrefs ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+              </button>
+              {showPrefs && (
+                <div className="mt-2 space-y-2">
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <select
+                      value={digestFreq}
+                      onChange={(e) => setDigestFreq(e.target.value as any)}
+                      className="rounded border border-slate-200 bg-slate-50 px-1.5 py-1 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                    >
+                      <option value="immediate">Instant</option>
+                      <option value="hourly">Hourly</option>
+                      <option value="daily">Daily</option>
+                      <option value="off">Off</option>
+                    </select>
+                    <input
+                      value={quietStart}
+                      onChange={(e) => setQuietStart(e.target.value)}
+                      placeholder="22:00"
+                      className="rounded border border-slate-200 bg-slate-50 px-1.5 py-1 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                    />
+                    <input
+                      value={quietEnd}
+                      onChange={(e) => setQuietEnd(e.target.value)}
+                      placeholder="07:00"
+                      className="rounded border border-slate-200 bg-slate-50 px-1.5 py-1 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleSavePreferences(locale)}
+                    className="w-full rounded-lg bg-slate-200 py-1.5 text-xs font-medium text-slate-800 dark:bg-slate-800 dark:text-slate-200"
+                  >
+                    Save Notification Settings
+                  </button>
+                </div>
+              )}
             </div>
-            <button
-              type="button"
-              onClick={() => handleSavePreferences(locale)}
-              className="w-full rounded-lg bg-slate-800 py-1.5 text-xs font-medium text-slate-200"
-            >
-              Save Notification Settings
-            </button>
-          </div>
+          )}
         </div>
 
         {/* Center: Requests List */}
-        <div className="space-y-2 rounded-2xl border border-slate-800 bg-slate-900/60 p-4 lg:col-span-4">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-            Requests ({requests.length})
+        <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900/60 lg:col-span-4">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            {isAgent ? `All Help Requests (${requests.length})` : `My Requests (${requests.length})`}
           </h2>
           {requests.map((r) => (
             <button
               key={r.id}
               type="button"
               onClick={() => setSelectedReqId(r.id)}
-              className={`w-full rounded-xl border p-3 text-left text-xs ${
+              className={`w-full rounded-xl border p-3 text-left text-xs transition ${
                 r.id === selectedReqId
-                  ? "border-indigo-500 bg-indigo-500/10"
-                  : "border-slate-800 bg-slate-950/70"
+                  ? "border-indigo-500 bg-indigo-50/70 dark:bg-indigo-500/10"
+                  : "border-slate-200 bg-slate-50/70 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-950/70"
               }`}
             >
-              <div className="flex items-center justify-between">
-                <span className="font-semibold text-white">{r.subject}</span>
-                <span
-                  className={`rounded px-1.5 py-0.5 text-[10px] ${
-                    r.slaBreached
-                      ? "bg-rose-500/20 text-rose-300"
-                      : "bg-emerald-500/20 text-emerald-300"
-                  }`}
-                >
-                  {r.slaBreached ? t(locale, "serviceDesk.slaBreached") : t(locale, "serviceDesk.slaOnTrack")}
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-slate-900 dark:text-white truncate">{r.subject}</span>
+                <span className="rounded px-1.5 py-0.5 text-[10px] font-semibold bg-indigo-500/15 text-indigo-700 dark:text-indigo-300">
+                  {STATUS_LABELS[r.status] || r.status}
                 </span>
               </div>
-              <p className="mt-1 flex items-center gap-1 text-[11px] text-slate-400">
-                <Clock className="h-3 w-3" />
-                {r.priority} • {r.status} • Due {new Date(r.sla_due_at).toLocaleString()}
-              </p>
+              <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                <span className="flex items-center gap-1 capitalize">
+                  <Clock className="h-3 w-3" />
+                  {r.priority} priority
+                </span>
+                {isAgent && (
+                  <span
+                    className={`rounded px-1.5 py-0.5 text-[10px] ${
+                      r.slaBreached
+                        ? "bg-rose-500/15 text-rose-600 dark:text-rose-300"
+                        : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                    }`}
+                  >
+                    {r.slaBreached ? "Overdue" : "On Track"}
+                  </span>
+                )}
+              </div>
             </button>
           ))}
-          {requests.length === 0 && <p className="text-xs text-slate-500">No service requests yet.</p>}
+          {requests.length === 0 && (
+            <p className="py-6 text-center text-xs text-slate-500">
+              No requests yet. Use the form on the left if you need help!
+            </p>
+          )}
         </div>
 
-        {/* Right: Comments & Internal Notes */}
-        <div className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/60 p-4 lg:col-span-4">
-          <div className="flex items-center gap-2">
-            <MessageSquare className="h-4 w-4 text-indigo-400" />
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-              Ticket Discussion
-            </h2>
+        {/* Right: Replies & Agent Controls */}
+        <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900/60 lg:col-span-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <MessageSquare className="h-4 w-4 text-indigo-500" />
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                Replies &amp; Updates
+              </h2>
+            </div>
+            {isAgent && selectedRequest && (
+              <select
+                value={selectedRequest.status}
+                onChange={(e) => handleStatusChange(selectedRequest.id, e.target.value as any)}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+              >
+                <option value="open">Open</option>
+                <option value="in_progress">Being Worked On</option>
+                <option value="resolved">Resolved</option>
+                <option value="closed">Closed</option>
+              </select>
+            )}
           </div>
 
-          {selectedRequest && (
-            <form onSubmit={handleAddComment} className="space-y-2">
-              <textarea
-                rows={3}
-                value={commentBody}
-                onChange={(e) => setCommentBody(e.target.value)}
-                placeholder="Write a reply..."
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white"
-                required
-              />
-              {isAgent && (
-                <label className="flex items-center gap-1.5 text-xs text-amber-300">
-                  <input
-                    type="checkbox"
-                    checked={isInternalNote}
-                    onChange={(e) => setIsInternalNote(e.target.checked)}
-                  />
-                  {t(locale, "serviceDesk.internalNote")} (hidden from requester)
-                </label>
+          {selectedRequest ? (
+            <>
+              <div className="rounded-xl border border-slate-100 bg-slate-50 p-2.5 text-xs dark:border-slate-800 dark:bg-slate-950/60">
+                <p className="font-semibold text-slate-900 dark:text-white">{selectedRequest.subject}</p>
+                {selectedRequest.description && (
+                  <p className="mt-1 text-slate-600 dark:text-slate-300">{selectedRequest.description}</p>
+                )}
+              </div>
+
+              {isAgent && activeQueue?.canned_responses_json && activeQueue.canned_responses_json.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  <span className="text-[10px] font-semibold text-slate-400">Quick Reply:</span>
+                  {activeQueue.canned_responses_json.map((cr, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setCommentBody(cr.body)}
+                      className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-medium text-slate-700 hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                    >
+                      {cr.title}
+                    </button>
+                  ))}
+                </div>
               )}
-              <button
-                type="submit"
-                className="w-full rounded-lg bg-indigo-600 py-1.5 text-xs font-semibold text-white"
-              >
-                Post
-              </button>
-            </form>
+
+              <form onSubmit={handleAddComment} className="space-y-2">
+                <textarea
+                  rows={3}
+                  value={commentBody}
+                  onChange={(e) => setCommentBody(e.target.value)}
+                  placeholder="Write a reply..."
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                  required
+                />
+                {isAgent && (
+                  <label className="flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-300">
+                    <input
+                      type="checkbox"
+                      checked={isInternalNote}
+                      onChange={(e) => setIsInternalNote(e.target.checked)}
+                    />
+                    Private team note (employee will not see this)
+                  </label>
+                )}
+                <button
+                  type="submit"
+                  className="w-full rounded-lg bg-indigo-600 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500"
+                >
+                  Send Reply
+                </button>
+              </form>
+            </>
+          ) : (
+            <p className="py-6 text-center text-xs text-slate-500">
+              Select a request to view updates and reply.
+            </p>
           )}
 
           <div className="space-y-2">
@@ -453,14 +625,19 @@ export function ServiceDeskWorkspace({ role }: { role: "admin" | "manager" | "em
                 key={c.id}
                 className={`rounded-xl border p-2.5 text-xs ${
                   c.is_internal
-                    ? "border-amber-500/30 bg-amber-500/10 text-amber-100"
-                    : "border-slate-800 bg-slate-950/70 text-slate-200"
+                    ? "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100"
+                    : "border-slate-200 bg-slate-50 text-slate-800 dark:border-slate-800 dark:bg-slate-950/70 dark:text-slate-200"
                 }`}
               >
-                <p className="mb-1 text-[10px] font-semibold uppercase text-slate-400">
-                  {c.is_internal ? t(locale, "serviceDesk.internalNote") : t(locale, "serviceDesk.publicReply")}
-                </p>
+                {isAgent && (
+                  <p className="mb-1 text-[10px] font-semibold uppercase text-slate-400">
+                    {c.is_internal ? "Private Team Note" : "Reply"}
+                  </p>
+                )}
                 <p>{c.body}</p>
+                <p className="mt-1 text-[10px] text-slate-400">
+                  {new Date(c.created_at).toLocaleString()}
+                </p>
               </div>
             ))}
           </div>

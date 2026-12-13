@@ -2,15 +2,21 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FeatureDisabledCard } from "@/components/ui/FeatureDisabledCard";
+import { fetchWithSession } from "@/lib/http/authFetch";
+import { createClient } from "@/infrastructure/supabase/supabaseClient";
 import {
+  AtSign,
   BookOpen,
   Download,
+  Eye,
   FilePlus2,
   FileText,
+  Hash,
   History,
   MessageSquare,
   PenTool,
   Plus,
+  Radio,
   RotateCcw,
   Save,
   Trash2,
@@ -69,6 +75,73 @@ interface WhiteboardItem {
   updated_at: string;
 }
 
+interface MemberOption {
+  id: string;
+  fullName: string;
+}
+
+const DOC_TEMPLATES: Record<string, { label: string; body: string }> = {
+  blank: {
+    label: "Blank Note",
+    body: "# Title\n\nWrite your notes here...\n\nTags: #notes",
+  },
+  meeting: {
+    label: "Meeting Notes",
+    body: "# Meeting Notes\n\n**Date:** Today\n**Team:** @team\n\n## Key Points\n- \n\n## Action Items\n- [ ] Follow up with team\n\n#meeting #notes",
+  },
+  guide: {
+    label: "How-To Guide / SOP",
+    body: "# Step-by-Step Guide\n\n## Who is this for?\nEveryone on the team.\n\n## Steps\n1. First step\n2. Second step\n\n#guide #sop",
+  },
+  sprint: {
+    label: "Work / Sprint Plan",
+    body: "# Work Plan\n\n## Goal\nWhat we want to finish this week.\n\n## Tasks & Owners\n- Main item\n\n#sprint #plan",
+  },
+};
+
+function markdownToSimpleHtml(md: string): string {
+  const escaped = md
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+  const lines = escaped.split(/\r?\n/).map((line) => {
+    if (line.startsWith("### ")) return `<h3>${line.slice(4)}</h3>`;
+    if (line.startsWith("## ")) return `<h2>${line.slice(3)}</h2>`;
+    if (line.startsWith("# ")) return `<h1>${line.slice(2)}</h1>`;
+    if (line.startsWith("- ")) return `<li>${line.slice(2)}</li>`;
+    if (!line.trim()) return "<br/>";
+    return `<p>${line}</p>`;
+  });
+  return lines.join("");
+}
+
+function renderFormattedDocText(text: string) {
+  const parts = text.split(/(@[A-Za-z0-9._-]+|#[A-Za-z0-9_-]+)/g);
+  return parts.map((part, i) => {
+    if (part.startsWith("@")) {
+      return (
+        <span
+          key={i}
+          className="inline-block rounded bg-indigo-500/15 px-1.5 py-0.5 font-semibold text-indigo-600 dark:text-indigo-300"
+        >
+          {part}
+        </span>
+      );
+    }
+    if (part.startsWith("#") && part.length > 1 && !part.startsWith("##")) {
+      return (
+        <span
+          key={i}
+          className="inline-block rounded bg-emerald-500/15 px-1.5 py-0.5 font-semibold text-emerald-700 dark:text-emerald-300"
+        >
+          {part}
+        </span>
+      );
+    }
+    return <React.Fragment key={i}>{part}</React.Fragment>;
+  });
+}
+
 export function DocsWorkspace({ role }: { role: "admin" | "manager" | "employee" }) {
   const [spaces, setSpaces] = useState<DocSpace[]>([]);
   const [selectedSpaceId, setSelectedSpaceId] = useState<string>("");
@@ -77,7 +150,9 @@ export function DocsWorkspace({ role }: { role: "admin" | "manager" | "employee"
   const [versions, setVersions] = useState<DocVersion[]>([]);
   const [comments, setComments] = useState<DocComment[]>([]);
   const [whiteboards, setWhiteboards] = useState<WhiteboardItem[]>([]);
+  const [members, setMembers] = useState<MemberOption[]>([]);
   const [activeTab, setActiveTab] = useState<"editor" | "versions" | "whiteboard">("editor");
+  const [editorMode, setEditorMode] = useState<"write" | "preview">("write");
 
   const [flagDisabledMsg, setFlagDisabledMsg] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -90,22 +165,23 @@ export function DocsWorkspace({ role }: { role: "admin" | "manager" | "employee"
   // Create Page form
   const [newPageTitle, setNewPageTitle] = useState("");
   const [newPageParentId, setNewPageParentId] = useState<string>("");
+  const [newPageTemplate, setNewPageTemplate] = useState<string>("blank");
 
   // Active Page Editor state
   const [editTitle, setEditTitle] = useState("");
   const [editMarkdown, setEditMarkdown] = useState("");
-  const [editHtml, setEditHtml] = useState("");
   const [editLinkedTasks, setEditLinkedTasks] = useState("");
+  const [pageFilter, setPageFilter] = useState("");
 
   // Comment state
   const [commentAnchor, setCommentAnchor] = useState("");
   const [commentBody, setCommentBody] = useState("");
 
   // Whiteboard state
-  const [wbTitle, setWbTitle] = useState("Architecture Canvas");
+  const [wbTitle, setWbTitle] = useState("Team Idea Board");
   const [wbNodes, setWbNodes] = useState<WhiteboardNode[]>([
-    { id: "n1", x: 80, y: 70, label: "System Context", color: "#3b82f6" },
-    { id: "n2", x: 280, y: 150, label: "API Gateway", color: "#10b981" },
+    { id: "n1", x: 80, y: 70, label: "Main Idea", color: "#3b82f6" },
+    { id: "n2", x: 280, y: 150, label: "Next Step", color: "#10b981" },
   ]);
   const [selectedWbId, setSelectedWbId] = useState<string | undefined>(undefined);
   const [newNodeLabel, setNewNodeLabel] = useState("");
@@ -116,16 +192,26 @@ export function DocsWorkspace({ role }: { role: "admin" | "manager" | "employee"
     [pages, selectedPageId]
   );
 
+  const visiblePages = useMemo(() => {
+    const q = pageFilter.trim().toLowerCase();
+    if (!q) return pages;
+    return pages.filter(
+      (p) =>
+        p.title.toLowerCase().includes(q) ||
+        (p.contentMarkdown || "").toLowerCase().includes(q)
+    );
+  }, [pages, pageFilter]);
+
   const loadSpaces = useCallback(async () => {
     setErrorMsg(null);
     try {
-      const res = await fetch("/api/v1/docs/spaces", { cache: "no-store" });
+      const res = await fetchWithSession("/api/v1/docs/spaces", { cache: "no-store" });
       const json = await res.json();
       if (!res.ok) {
         if (res.status === 403 || String(json?.error || "").toLowerCase().includes("flag")) {
-          setFlagDisabledMsg(json?.error || "Docs & Wiki feature flag (docs_wiki) is disabled for this organization.");
+          setFlagDisabledMsg(json?.error || "Notes & Docs is turned off for your company.");
         } else {
-          setErrorMsg(json?.error || "Failed to load doc spaces.");
+          setErrorMsg(json?.error || "Could not load doc spaces right now.");
         }
         return;
       }
@@ -136,7 +222,7 @@ export function DocsWorkspace({ role }: { role: "admin" | "manager" | "employee"
         setSelectedSpaceId(list[0].id);
       }
     } catch {
-      setErrorMsg("Network error loading doc spaces.");
+      setErrorMsg("Network error loading Notes & Docs.");
     }
   }, [selectedSpaceId]);
 
@@ -146,7 +232,7 @@ export function DocsWorkspace({ role }: { role: "admin" | "manager" | "employee"
       return;
     }
     try {
-      const res = await fetch(`/api/v1/docs/pages?spaceId=${encodeURIComponent(spaceId)}`, {
+      const res = await fetchWithSession(`/api/v1/docs/pages?spaceId=${encodeURIComponent(spaceId)}`, {
         cache: "no-store",
       });
       const json = await res.json();
@@ -173,8 +259,8 @@ export function DocsWorkspace({ role }: { role: "admin" | "manager" | "employee"
       return;
     }
     const [verRes, comRes] = await Promise.all([
-      fetch(`/api/v1/docs/pages?versionsPageId=${encodeURIComponent(pageId)}`, { cache: "no-store" }),
-      fetch(`/api/v1/docs/comments?pageId=${encodeURIComponent(pageId)}`, { cache: "no-store" }),
+      fetchWithSession(`/api/v1/docs/pages?versionsPageId=${encodeURIComponent(pageId)}`, { cache: "no-store" }),
+      fetchWithSession(`/api/v1/docs/comments?pageId=${encodeURIComponent(pageId)}`, { cache: "no-store" }),
     ]);
     if (verRes.ok) {
       const vj = await verRes.json();
@@ -188,7 +274,7 @@ export function DocsWorkspace({ role }: { role: "admin" | "manager" | "employee"
 
   const loadWhiteboards = useCallback(async (spaceId?: string) => {
     const q = spaceId ? `?spaceId=${encodeURIComponent(spaceId)}` : "";
-    const res = await fetch(`/api/v1/docs/whiteboards${q}`, { cache: "no-store" });
+    const res = await fetchWithSession(`/api/v1/docs/whiteboards${q}`, { cache: "no-store" });
     if (!res.ok) return;
     const json = await res.json();
     const list: WhiteboardItem[] = json.data ?? [];
@@ -202,6 +288,19 @@ export function DocsWorkspace({ role }: { role: "admin" | "manager" | "employee"
 
   useEffect(() => {
     loadSpaces();
+    fetchWithSession("/api/v1/org/members", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (Array.isArray(j?.data)) {
+          setMembers(
+            j.data.map((m: any) => ({
+              id: m.id,
+              fullName: m.fullName || m.email || "Teammate",
+            }))
+          );
+        }
+      })
+      .catch(() => {});
   }, [loadSpaces]);
 
   useEffect(() => {
@@ -215,17 +314,33 @@ export function DocsWorkspace({ role }: { role: "admin" | "manager" | "employee"
     if (selectedPage) {
       setEditTitle(selectedPage.title);
       setEditMarkdown(selectedPage.contentMarkdown || "");
-      setEditHtml(selectedPage.contentHtml || "");
       setEditLinkedTasks((selectedPage.linkedTaskIds || []).join(", "));
       loadPageDetails(selectedPage.id);
     }
   }, [selectedPage, loadPageDetails]);
 
+  // Live sync across team
+  useEffect(() => {
+    const supabase = createClient();
+    const ch = supabase
+      .channel("docs-live-sync")
+      .on("postgres_changes", { event: "*", schema: "public", table: "doc_pages" }, () => {
+        if (selectedSpaceId) loadPages(selectedSpaceId);
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "doc_comments" }, () => {
+        if (selectedPageId) loadPageDetails(selectedPageId);
+      })
+      .subscribe();
+    return () => {
+      supabase.removeChannel(ch);
+    };
+  }, [selectedSpaceId, selectedPageId, loadPages, loadPageDetails]);
+
   const handleCreateSpace = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
     setStatusMsg(null);
-    const res = await fetch("/api/v1/docs/spaces", {
+    const res = await fetchWithSession("/api/v1/docs/spaces", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -241,24 +356,26 @@ export function DocsWorkspace({ role }: { role: "admin" | "manager" | "employee"
     }
     setNewSpaceKey("");
     setNewSpaceName("");
-    setStatusMsg("Space created.");
+    setStatusMsg("Folder space created.");
     await loadSpaces();
     if (json.data?.id) setSelectedSpaceId(json.data.id);
   };
 
   const handleCreatePage = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedSpaceId) return;
+    if (!selectedSpaceId || !newPageTitle.trim()) return;
     setErrorMsg(null);
-    const res = await fetch("/api/v1/docs/pages", {
+    const tpl = DOC_TEMPLATES[newPageTemplate] || DOC_TEMPLATES.blank;
+    const md = tpl.body.replace("# Title", `# ${newPageTitle.trim()}`);
+    const res = await fetchWithSession("/api/v1/docs/pages", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         spaceId: selectedSpaceId,
         parentPageId: newPageParentId || null,
         title: newPageTitle.trim(),
-        contentMarkdown: `# ${newPageTitle.trim()}\n\nStart writing documentation...`,
-        contentHtml: `<h1>${newPageTitle.trim()}</h1><p>Start writing documentation...</p>`,
+        contentMarkdown: md,
+        contentHtml: markdownToSimpleHtml(md),
       }),
     });
     const json = await res.json();
@@ -268,7 +385,8 @@ export function DocsWorkspace({ role }: { role: "admin" | "manager" | "employee"
     }
     setNewPageTitle("");
     setNewPageParentId("");
-    setStatusMsg("Page created.");
+    setEditorMode("write");
+    setStatusMsg("Note created! Start typing or tag a teammate with @name.");
     await loadPages(selectedSpaceId);
     if (json.data?.id) setSelectedPageId(json.data.id);
   };
@@ -281,7 +399,7 @@ export function DocsWorkspace({ role }: { role: "admin" | "manager" | "employee"
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
-    const res = await fetch("/api/v1/docs/pages", {
+    const res = await fetchWithSession("/api/v1/docs/pages", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -289,23 +407,23 @@ export function DocsWorkspace({ role }: { role: "admin" | "manager" | "employee"
         pageId: selectedPage.id,
         title: editTitle,
         contentMarkdown: editMarkdown,
-        contentHtml: editHtml || `<p>${editMarkdown}</p>`,
+        contentHtml: markdownToSimpleHtml(editMarkdown),
         linkedTaskIds,
       }),
     });
     const json = await res.json();
     if (!res.ok) {
-      setErrorMsg(json?.error || "Failed to save page.");
+      setErrorMsg(json?.error || "Failed to save note.");
       return;
     }
-    setStatusMsg("Page saved & new version recorded.");
+    setStatusMsg("Saved! New version added to history.");
     await loadPages(selectedSpaceId);
     await loadPageDetails(selectedPage.id);
   };
 
   const handleRestoreVersion = async (versionId: string) => {
     if (!selectedPage) return;
-    const res = await fetch("/api/v1/docs/pages", {
+    const res = await fetchWithSession("/api/v1/docs/pages", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -319,7 +437,7 @@ export function DocsWorkspace({ role }: { role: "admin" | "manager" | "employee"
       setErrorMsg(json?.error || "Failed to restore version.");
       return;
     }
-    setStatusMsg("Version restored.");
+    setStatusMsg("Older version restored.");
     setActiveTab("editor");
     await loadPages(selectedSpaceId);
     await loadPageDetails(selectedPage.id);
@@ -327,12 +445,12 @@ export function DocsWorkspace({ role }: { role: "admin" | "manager" | "employee"
 
   const handleExportMarkdown = async () => {
     if (!selectedPage) return;
-    const res = await fetch(`/api/v1/docs/pages?exportPageId=${encodeURIComponent(selectedPage.id)}`, {
+    const res = await fetchWithSession(`/api/v1/docs/pages?exportPageId=${encodeURIComponent(selectedPage.id)}`, {
       cache: "no-store",
     });
     const json = await res.json();
     if (!res.ok) {
-      setErrorMsg(json?.error || "Failed to export Markdown.");
+      setErrorMsg(json?.error || "Failed to export note.");
       return;
     }
     const blob = new Blob([json.data.markdown], { type: "text/markdown;charset=utf-8" });
@@ -345,7 +463,7 @@ export function DocsWorkspace({ role }: { role: "admin" | "manager" | "employee"
   };
 
   const handleDeletePage = async (pageId: string) => {
-    const res = await fetch(`/api/v1/docs/pages?pageId=${encodeURIComponent(pageId)}`, {
+    const res = await fetchWithSession(`/api/v1/docs/pages?pageId=${encodeURIComponent(pageId)}`, {
       method: "DELETE",
     });
     if (!res.ok) {
@@ -353,14 +471,14 @@ export function DocsWorkspace({ role }: { role: "admin" | "manager" | "employee"
       setErrorMsg(json?.error || "Failed to delete page.");
       return;
     }
-    setStatusMsg("Page deleted.");
+    setStatusMsg("Page removed.");
     await loadPages(selectedSpaceId);
   };
 
   const handleAddComment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedPage || !commentBody.trim()) return;
-    const res = await fetch("/api/v1/docs/comments", {
+    const res = await fetchWithSession("/api/v1/docs/comments", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -380,22 +498,22 @@ export function DocsWorkspace({ role }: { role: "admin" | "manager" | "employee"
   };
 
   const handleSaveWhiteboard = async () => {
-    const res = await fetch("/api/v1/docs/whiteboards", {
+    const res = await fetchWithSession("/api/v1/docs/whiteboards", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         id: selectedWbId,
         spaceId: selectedSpaceId || null,
-        title: wbTitle.trim() || "Untitled Whiteboard",
+        title: wbTitle.trim() || "Team Idea Board",
         canvasJson: { nodes: wbNodes },
       }),
     });
     const json = await res.json();
     if (!res.ok) {
-      setErrorMsg(json?.error || "Failed to save whiteboard.");
+      setErrorMsg(json?.error || "Failed to save board.");
       return;
     }
-    setStatusMsg("Whiteboard saved.");
+    setStatusMsg("Idea board saved.");
     if (json.data?.id) setSelectedWbId(json.data.id);
     await loadWhiteboards(selectedSpaceId);
   };
@@ -415,6 +533,10 @@ export function DocsWorkspace({ role }: { role: "admin" | "manager" | "employee"
     setNewNodeLabel("");
   };
 
+  const appendToEditor = (snippet: string) => {
+    setEditMarkdown((prev) => (prev ? `${prev}${prev.endsWith("\n") ? "" : " "}${snippet}` : snippet));
+  };
+
   if (flagDisabledMsg) {
     return (
       <FeatureDisabledCard
@@ -430,13 +552,26 @@ export function DocsWorkspace({ role }: { role: "admin" | "manager" | "employee"
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+      {/* Header + Role Guide */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900/70">
         <div className="flex items-center gap-3">
-          <FileText className="h-6 w-6 text-indigo-400" />
+          <div className="rounded-xl bg-indigo-500/10 p-2.5 text-indigo-600 dark:text-indigo-400">
+            <FileText className="h-6 w-6" />
+          </div>
           <div>
-            <h1 className="text-xl font-bold text-white">Docs & Wiki</h1>
-            <p className="text-xs text-slate-400">
-              Spaces, nested pages, sanitized rich-text, version history, inline comments & whiteboards ({role})
+            <div className="flex items-center gap-2">
+              <h1 className="text-xl font-bold text-slate-900 dark:text-white">Notes &amp; Docs</h1>
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-300">
+                <Radio className="h-2.5 w-2.5 animate-pulse" />
+                Live Sync
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {role === "admin"
+                ? "Create company folders, team guides, SOPs, and track version history."
+                : role === "manager"
+                  ? "Write team playbooks, sprint plans, and review comments with your squad."
+                  : "Read guides, write notes, tag teammates with @name or #topic, and discuss in comments."}
             </p>
           </div>
         </div>
@@ -444,57 +579,65 @@ export function DocsWorkspace({ role }: { role: "admin" | "manager" | "employee"
           <button
             type="button"
             onClick={() => setActiveTab("editor")}
-            className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
-              activeTab === "editor" ? "bg-indigo-600 text-white" : "bg-slate-800 text-slate-300"
+            className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+              activeTab === "editor"
+                ? "bg-indigo-600 text-white"
+                : "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300"
             }`}
           >
-            Editor
+            Notes
           </button>
           <button
             type="button"
             onClick={() => setActiveTab("versions")}
-            className={`flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium ${
-              activeTab === "versions" ? "bg-indigo-600 text-white" : "bg-slate-800 text-slate-300"
+            className={`flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+              activeTab === "versions"
+                ? "bg-indigo-600 text-white"
+                : "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300"
             }`}
           >
             <History className="h-3.5 w-3.5" />
-            Versions ({versions.length})
+            History ({versions.length})
           </button>
           <button
             type="button"
             onClick={() => setActiveTab("whiteboard")}
-            className={`flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium ${
-              activeTab === "whiteboard" ? "bg-indigo-600 text-white" : "bg-slate-800 text-slate-300"
+            className={`flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+              activeTab === "whiteboard"
+                ? "bg-indigo-600 text-white"
+                : "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300"
             }`}
           >
             <PenTool className="h-3.5 w-3.5" />
-            Whiteboard ({whiteboards.length})
+            Idea Board ({whiteboards.length})
           </button>
         </div>
       </div>
 
       {errorMsg && (
-        <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2 text-xs text-rose-300">
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
           {errorMsg}
         </div>
       )}
       {statusMsg && (
-        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-xs text-emerald-300">
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-xs text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300">
           {statusMsg}
         </div>
       )}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        {/* Left Sidebar: Spaces & Page Tree */}
-        <div className="space-y-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-4 lg:col-span-3">
+        {/* Left Sidebar: Spaces & Pages */}
+        <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900/60 lg:col-span-3">
           <div>
-            <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Spaces</h2>
+            <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Folder / Space
+            </h2>
             <select
               value={selectedSpaceId}
               onChange={(e) => setSelectedSpaceId(e.target.value)}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
             >
-              {spaces.length === 0 && <option value="">No spaces yet</option>}
+              {spaces.length === 0 && <option value="">No folders yet</option>}
               {spaces.map((sp) => (
                 <option key={sp.id} value={sp.id}>
                   [{sp.key}] {sp.name}
@@ -509,18 +652,19 @@ export function DocsWorkspace({ role }: { role: "admin" | "manager" | "employee"
                   onChange={(e) => setNewSpaceKey(e.target.value)}
                   placeholder="KEY"
                   maxLength={10}
-                  className="w-16 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs uppercase text-white"
+                  className="w-16 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs uppercase text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
                   required
                 />
                 <input
                   value={newSpaceName}
                   onChange={(e) => setNewSpaceName(e.target.value)}
-                  placeholder="New space name"
-                  className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white"
+                  placeholder="New folder name"
+                  className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
                   required
                 />
                 <button
                   type="submit"
+                  title="Create Folder"
                   className="rounded-lg bg-indigo-600 px-2 py-1 text-xs font-medium text-white hover:bg-indigo-500"
                 >
                   <Plus className="h-3.5 w-3.5" />
@@ -529,26 +673,27 @@ export function DocsWorkspace({ role }: { role: "admin" | "manager" | "employee"
             )}
           </div>
 
-          <div className="border-t border-slate-800 pt-3">
-            <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Pages</h2>
+          <div className="border-t border-slate-100 pt-3 dark:border-slate-800">
+            <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Pages ({pages.length})
+            </h2>
             <form onSubmit={handleCreatePage} className="mb-3 space-y-1.5">
               <input
                 value={newPageTitle}
                 onChange={(e) => setNewPageTitle(e.target.value)}
-                placeholder="New page title"
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
+                placeholder="New note title..."
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
                 required
               />
               <div className="flex gap-1.5">
                 <select
-                  value={newPageParentId}
-                  onChange={(e) => setNewPageParentId(e.target.value)}
-                  className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-300"
+                  value={newPageTemplate}
+                  onChange={(e) => setNewPageTemplate(e.target.value)}
+                  className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300"
                 >
-                  <option value="">Root page</option>
-                  {pages.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      Child of: {p.title}
+                  {Object.entries(DOC_TEMPLATES).map(([k, v]) => (
+                    <option key={k} value={k}>
+                      Template: {v.label}
                     </option>
                   ))}
                 </select>
@@ -558,45 +703,72 @@ export function DocsWorkspace({ role }: { role: "admin" | "manager" | "employee"
                   className="flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white disabled:opacity-40"
                 >
                   <FilePlus2 className="h-3.5 w-3.5" />
-                  Add
+                  Create
                 </button>
               </div>
+              {pages.length > 0 && (
+                <select
+                  value={newPageParentId}
+                  onChange={(e) => setNewPageParentId(e.target.value)}
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] text-slate-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-400"
+                >
+                  <option value="">Top-level page</option>
+                  {pages.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      Sub-page under: {p.title}
+                    </option>
+                  ))}
+                </select>
+              )}
             </form>
 
-            <div className="space-y-1">
-              {pages.map((p) => (
+            {pages.length > 2 && (
+              <input
+                value={pageFilter}
+                onChange={(e) => setPageFilter(e.target.value)}
+                placeholder="Filter notes or #tag..."
+                className="mb-2 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+              />
+            )}
+
+            <div className="space-y-1 max-h-[300px] overflow-y-auto">
+              {visiblePages.map((p) => (
                 <div
                   key={p.id}
                   className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs ${
                     p.id === selectedPageId
-                      ? "bg-indigo-600/20 text-indigo-300"
-                      : "text-slate-300 hover:bg-slate-800/70"
-                  } ${p.parentPageId ? "ml-4 border-l border-slate-700" : ""}`}
+                      ? "bg-indigo-50 font-semibold text-indigo-700 dark:bg-indigo-600/20 dark:text-indigo-300"
+                      : "text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800/70"
+                  } ${p.parentPageId ? "ml-3 border-l border-slate-300 dark:border-slate-700" : ""}`}
                 >
                   <button
                     type="button"
                     onClick={() => setSelectedPageId(p.id)}
-                    className="flex-1 truncate text-left font-medium"
+                    className="flex-1 truncate text-left"
                   >
                     {p.title}
                   </button>
                   <button
                     type="button"
                     onClick={() => handleDeletePage(p.id)}
-                    className="ml-2 text-slate-500 hover:text-rose-400"
-                    title="Soft-delete page"
+                    className="ml-2 text-slate-400 hover:text-rose-500"
+                    title="Delete page"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 </div>
               ))}
-              {pages.length === 0 && <p className="text-xs text-slate-500">No pages in this space.</p>}
+              {visiblePages.length === 0 && (
+                <p className="text-xs text-slate-500 py-2">
+                  No pages yet. Type a title above and click Create to start!
+                </p>
+              )}
             </div>
           </div>
         </div>
 
-        {/* Center: Editor / Versions / Whiteboard */}
-        <div className="space-y-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-4 lg:col-span-6">
+        {/* Center: Editor / History / Idea Board */}
+        <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900/60 lg:col-span-6">
           {activeTab === "editor" && (
             <>
               {selectedPage ? (
@@ -605,8 +777,16 @@ export function DocsWorkspace({ role }: { role: "admin" | "manager" | "employee"
                     <input
                       value={editTitle}
                       onChange={(e) => setEditTitle(e.target.value)}
-                      className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-base font-semibold text-white"
+                      className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-base font-semibold text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
                     />
+                    <button
+                      type="button"
+                      onClick={() => setEditorMode((m) => (m === "write" ? "preview" : "write"))}
+                      className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                      {editorMode === "write" ? "Preview" : "Edit"}
+                    </button>
                     <button
                       type="button"
                       onClick={handleSavePage}
@@ -618,53 +798,75 @@ export function DocsWorkspace({ role }: { role: "admin" | "manager" | "employee"
                     <button
                       type="button"
                       onClick={handleExportMarkdown}
-                      className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700"
+                      className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                     >
                       <Download className="h-3.5 w-3.5" />
-                      Export .md
+                      Download .md
                     </button>
                   </div>
 
-                  <div>
-                    <label className="mb-1 block text-xs text-slate-400">
-                      Linked Task IDs (comma-separated UUIDs)
-                    </label>
-                    <input
-                      value={editLinkedTasks}
-                      onChange={(e) => setEditLinkedTasks(e.target.value)}
-                      placeholder="task-uuid-1, task-uuid-2"
-                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-slate-200"
-                    />
+                  {/* Quick tagging toolbar */}
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span className="text-slate-400 font-medium">Quick Add:</span>
+                    <button
+                      type="button"
+                      onClick={() => appendToEditor("\n- [ ] Action item")}
+                      className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                    >
+                      + Checklist
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => appendToEditor("#important")}
+                      className="inline-flex items-center gap-0.5 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300"
+                    >
+                      <Hash className="h-3 w-3" />
+                      important
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => appendToEditor("#sop")}
+                      className="inline-flex items-center gap-0.5 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300"
+                    >
+                      <Hash className="h-3 w-3" />
+                      sop
+                    </button>
+                    {members.slice(0, 4).map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => appendToEditor(`@${m.fullName.replace(/\s+/g, "")}`)}
+                        className="inline-flex items-center gap-0.5 rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300"
+                      >
+                        <AtSign className="h-3 w-3" />
+                        {m.fullName.split(" ")[0]}
+                      </button>
+                    ))}
                   </div>
 
-                  <div>
-                    <label className="mb-1 block text-xs text-slate-400">Markdown Content</label>
+                  {editorMode === "write" ? (
                     <textarea
-                      rows={10}
+                      rows={13}
                       value={editMarkdown}
-                      onChange={(e) => {
-                        setEditMarkdown(e.target.value);
-                        setEditHtml(`<p>${e.target.value.replace(/\n/g, "<br/>")}</p>`);
-                      }}
-                      className="w-full rounded-lg border border-slate-700 bg-slate-950 p-3 font-mono text-xs text-slate-100"
+                      onChange={(e) => setEditMarkdown(e.target.value)}
+                      placeholder="Write your notes here. Use @name to mention a teammate and #tag to label topics..."
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm leading-relaxed text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
-                  </div>
-
-                  <div>
-                    <label className="mb-1 block text-xs text-slate-400">
-                      Rich HTML Source (sanitized server-side via sanitize-html)
-                    </label>
-                    <textarea
-                      rows={4}
-                      value={editHtml}
-                      onChange={(e) => setEditHtml(e.target.value)}
-                      className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 font-mono text-xs text-slate-300"
-                    />
-                  </div>
+                  ) : (
+                    <div className="min-h-[280px] space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm leading-relaxed text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 whitespace-pre-wrap">
+                      {renderFormattedDocText(editMarkdown)}
+                    </div>
+                  )}
                 </div>
               ) : (
-                <div className="py-16 text-center text-sm text-slate-400">
-                  Select or create a documentation page to start editing.
+                <div className="py-14 text-center space-y-2">
+                  <FileText className="h-10 w-10 text-slate-400 mx-auto" />
+                  <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
+                    Pick a page on the left or create a new note
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    Great for team guides, meeting notes, and shared checklists.
+                  </p>
                 </div>
               )}
             </>
@@ -672,32 +874,36 @@ export function DocsWorkspace({ role }: { role: "admin" | "manager" | "employee"
 
           {activeTab === "versions" && (
             <div className="space-y-3">
-              <h2 className="text-sm font-semibold text-white">Version History</h2>
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Saved Versions</h2>
               {versions.map((v) => (
                 <div
                   key={v.id}
-                  className="flex items-start justify-between rounded-xl border border-slate-800 bg-slate-950/70 p-3"
+                  className="flex items-start justify-between rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950/70"
                 >
                   <div>
-                    <p className="text-xs font-semibold text-indigo-300">
-                      v{v.versionNumber} — {v.title}
+                    <p className="text-xs font-semibold text-indigo-600 dark:text-indigo-300">
+                      Version {v.versionNumber} — {v.title}
                     </p>
-                    <p className="mt-1 text-[11px] text-slate-500">{new Date(v.createdAt).toLocaleString()}</p>
-                    <pre className="mt-2 max-h-24 overflow-auto text-[11px] text-slate-300">
+                    <p className="mt-1 text-[11px] text-slate-500">
+                      {new Date(v.createdAt).toLocaleString()}
+                    </p>
+                    <pre className="mt-2 max-h-24 overflow-auto text-[11px] text-slate-600 dark:text-slate-300">
                       {v.contentMarkdown}
                     </pre>
                   </div>
                   <button
                     type="button"
                     onClick={() => handleRestoreVersion(v.id)}
-                    className="flex items-center gap-1 rounded-lg bg-slate-800 px-2.5 py-1 text-xs text-slate-200 hover:bg-indigo-600"
+                    className="flex items-center gap-1 rounded-lg bg-slate-200 px-2.5 py-1 text-xs text-slate-800 hover:bg-indigo-600 hover:text-white dark:bg-slate-800 dark:text-slate-200"
                   >
                     <RotateCcw className="h-3 w-3" />
                     Restore
                   </button>
                 </div>
               ))}
-              {versions.length === 0 && <p className="text-xs text-slate-500">No saved versions yet.</p>}
+              {versions.length === 0 && (
+                <p className="text-xs text-slate-500">Save a page to record its version history.</p>
+              )}
             </div>
           )}
 
@@ -707,33 +913,33 @@ export function DocsWorkspace({ role }: { role: "admin" | "manager" | "employee"
                 <input
                   value={wbTitle}
                   onChange={(e) => setWbTitle(e.target.value)}
-                  className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-sm text-white"
+                  className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
                 />
                 <input
                   value={newNodeLabel}
                   onChange={(e) => setNewNodeLabel(e.target.value)}
-                  placeholder="Node label..."
-                  className="w-36 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
+                  placeholder="Add box label..."
+                  className="w-36 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
                 />
                 <button
                   type="button"
                   onClick={handleAddNode}
-                  className="rounded-lg bg-slate-800 px-2.5 py-1.5 text-xs text-slate-200 hover:bg-slate-700"
+                  className="rounded-lg bg-slate-200 px-2.5 py-1.5 text-xs text-slate-800 hover:bg-slate-300 dark:bg-slate-800 dark:text-slate-200"
                 >
-                  + Node
+                  + Add Box
                 </button>
                 <button
                   type="button"
                   onClick={handleSaveWhiteboard}
                   className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500"
                 >
-                  Save Canvas
+                  Save Board
                 </button>
               </div>
               <svg
                 ref={svgRef}
                 viewBox="0 0 600 320"
-                className="h-72 w-full rounded-xl border border-slate-700 bg-slate-950"
+                className="h-72 w-full rounded-xl border border-slate-200 bg-slate-950 dark:border-slate-700"
               >
                 {wbNodes.map((node, idx) => (
                   <g key={node.id}>
@@ -774,12 +980,12 @@ export function DocsWorkspace({ role }: { role: "admin" | "manager" | "employee"
           )}
         </div>
 
-        {/* Right Sidebar: Inline Comments */}
-        <div className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/60 p-4 lg:col-span-3">
+        {/* Right Sidebar: Comments & Feedback */}
+        <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900/60 lg:col-span-3">
           <div className="flex items-center gap-2">
-            <MessageSquare className="h-4 w-4 text-indigo-400" />
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-              Inline Comments ({comments.length})
+            <MessageSquare className="h-4 w-4 text-indigo-500" />
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+              Comments ({comments.length})
             </h2>
           </div>
 
@@ -787,15 +993,15 @@ export function DocsWorkspace({ role }: { role: "admin" | "manager" | "employee"
             <input
               value={commentAnchor}
               onChange={(e) => setCommentAnchor(e.target.value)}
-              placeholder="Highlighted quote (optional)"
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200"
+              placeholder="Quote a line (optional)"
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
             />
             <textarea
               rows={2}
               value={commentBody}
               onChange={(e) => setCommentBody(e.target.value)}
-              placeholder="Add inline review comment..."
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white"
+              placeholder="Write a comment or @tag someone..."
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
               required
             />
             <button
@@ -809,17 +1015,26 @@ export function DocsWorkspace({ role }: { role: "admin" | "manager" | "employee"
 
           <div className="space-y-2 pt-2">
             {comments.map((c) => (
-              <div key={c.id} className="rounded-xl border border-slate-800 bg-slate-950/70 p-2.5 text-xs">
+              <div
+                key={c.id}
+                className="rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs dark:border-slate-800 dark:bg-slate-950/70"
+              >
                 {c.anchor_text && (
-                  <p className="mb-1 border-l-2 border-indigo-500 pl-2 italic text-indigo-300">
+                  <p className="mb-1 border-l-2 border-indigo-500 pl-2 italic text-indigo-600 dark:text-indigo-300">
                     “{c.anchor_text}”
                   </p>
                 )}
-                <p className="text-slate-200">{c.body}</p>
-                <p className="mt-1 text-[10px] text-slate-500">{new Date(c.created_at).toLocaleString()}</p>
+                <p className="text-slate-800 dark:text-slate-200">
+                  {renderFormattedDocText(c.body)}
+                </p>
+                <p className="mt-1 text-[10px] text-slate-500">
+                  {new Date(c.created_at).toLocaleString()}
+                </p>
               </div>
             ))}
-            {comments.length === 0 && <p className="text-xs text-slate-500">No comments yet.</p>}
+            {comments.length === 0 && (
+              <p className="text-xs text-slate-500">No comments yet on this page.</p>
+            )}
           </div>
         </div>
       </div>
