@@ -25,22 +25,22 @@ export function Logo({
   const isFooter = !isMark && variant === "footer";
   const shouldPrioritize = priority ?? !isFooter;
 
-  // Standard Tailwind v3 height classes paired with width:auto to prevent clipping or distortion
+  // Fluid, device-responsive sizing (scales smoothly across mobile, tablet, laptop, and desktop)
   const fullSizeConfig = {
-    xs: "h-7 sm:h-8 w-auto max-w-[140px]",
-    sm: "h-9 sm:h-10 w-auto max-w-[180px]",
-    md: "h-10 sm:h-11 w-auto max-w-[200px]",
-    lg: "h-12 sm:h-14 w-auto max-w-[260px]",
-    xl: "h-14 sm:h-16 w-auto max-w-[320px]",
+    xs: "h-[clamp(1.5rem,3vw,2rem)] w-auto max-w-full",
+    sm: "h-[clamp(1.75rem,3.5vw,2.5rem)] w-auto max-w-full",
+    md: "h-[clamp(2rem,4vw,2.75rem)] w-auto max-w-full",
+    lg: "h-[clamp(2.25rem,5vw,3.5rem)] w-auto max-w-full",
+    xl: "h-[clamp(2.5rem,6vw,4rem)] w-auto max-w-full",
   }[size];
 
-  // Square .ONE mark sizes (valid Tailwind v3 classes)
+  // Fluid square .ONE mark sizes
   const markSizeConfig = {
-    xs: "h-8 w-8",
-    sm: "h-9 w-9",
-    md: "h-10 w-10 sm:h-11 sm:w-11",
-    lg: "h-12 w-12 sm:h-14 sm:w-14",
-    xl: "h-16 w-16",
+    xs: "h-[clamp(1.75rem,4vw,2rem)] w-[clamp(1.75rem,4vw,2rem)]",
+    sm: "h-[clamp(2rem,4.5vw,2.25rem)] w-[clamp(2rem,4.5vw,2.25rem)]",
+    md: "h-[clamp(2.25rem,5vw,2.75rem)] w-[clamp(2.25rem,5vw,2.75rem)]",
+    lg: "h-[clamp(2.75rem,6vw,3.5rem)] w-[clamp(2.75rem,6vw,3.5rem)]",
+    xl: "h-[clamp(3.25rem,7vw,4rem)] w-[clamp(3.25rem,7vw,4rem)]",
   }[size];
 
   const imageSrc = isMark
@@ -59,7 +59,7 @@ export function Logo({
 
   const content = isMark ? (
     <div
-      className={`group inline-flex shrink-0 select-none items-center justify-center rounded-full bg-white p-0.5 shadow-xs ring-1 ring-slate-200/80 transition-transform duration-200 hover:scale-105 dark:ring-white/25 ${className}`}
+      className={`group inline-flex min-w-0 max-w-full shrink-0 select-none items-center justify-center rounded-full bg-white p-0.5 shadow-xs ring-1 ring-slate-200/80 transition-transform duration-200 hover:scale-105 dark:ring-white/25 ${className}`}
       title="TASQ-ONE"
     >
       <Image
@@ -67,13 +67,13 @@ export function Logo({
         alt={altText}
         width={intrinsicWidth}
         height={intrinsicHeight}
-        className={`${markSizeConfig} rounded-full object-contain transition-all`}
+        className={`${markSizeConfig} rounded-full object-contain transition-all duration-200`}
         priority={shouldPrioritize}
       />
     </div>
   ) : (
     <div
-      className={`group inline-flex shrink-0 select-none items-center transition-transform duration-200 hover:scale-[1.02] dark:rounded-xl dark:bg-white/95 dark:px-2.5 dark:py-1 dark:shadow-sm ${className}`}
+      className={`group inline-flex min-w-0 max-w-full shrink select-none items-center transition-transform duration-200 hover:scale-[1.02] dark:rounded-xl dark:bg-white/95 dark:px-2.5 dark:py-1 dark:shadow-sm ${className}`}
     >
       <Image
         src={imageSrc}
@@ -81,7 +81,7 @@ export function Logo({
         width={intrinsicWidth}
         height={intrinsicHeight}
         style={{ width: "auto" }}
-        className={`${fullSizeConfig} object-contain transition-all`}
+        className={`${fullSizeConfig} object-contain transition-all duration-200`}
         priority={shouldPrioritize}
       />
     </div>
@@ -91,7 +91,7 @@ export function Logo({
     return (
       <Link
         href={href}
-        className="inline-flex shrink-0 items-center focus:outline-none"
+        className="inline-flex min-w-0 max-w-full items-center focus:outline-none"
         title="TASQ-ONE Workspace"
       >
         {content}

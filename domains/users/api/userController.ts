@@ -251,6 +251,7 @@ export class UserController {
 
   async updatePersonalProfile(updates: {
     fullName?: string;
+    email?: string;
     position?: string | null;
     phoneNumber?: string | null;
     bio?: string | null;
@@ -261,7 +262,11 @@ export class UserController {
     const { userRepository } = await import("../repository/userRepository");
     const updated = await userRepository.updateProfile(auth.userId, auth.orgId, updates);
 
-    // Invalidate Redis caches so organization member rosters immediately reflect the new profile
+    // Invalidate Redis & auth caches so all workspace views immediately reflect the new profile
+    try {
+      const { invalidateAuthCache } = await import("@/shared/middleware/rbacGuard");
+      invalidateAuthCache(auth.userId);
+    } catch {}
     try {
       const { redisDel } = await import("@/infrastructure/redis/redisClient");
       await redisDel(`members:${auth.orgId}`);
@@ -281,6 +286,7 @@ export class UserController {
           updatedFields: Object.keys(updates),
           position: updates.position,
           fullName: updates.fullName,
+          email: updates.email,
           department: updates.department,
         },
       });
@@ -290,7 +296,7 @@ export class UserController {
 
     return {
       ...updated,
-      email: updated.email || auth.email,
+      email: updated.email || updates.email || auth.email,
     };
   }
 }

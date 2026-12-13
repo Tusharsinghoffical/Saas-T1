@@ -91,6 +91,8 @@ export default function AdminLayout({
             ? {
                 ...prev,
                 fullName: updated.fullName || prev.fullName,
+                email:
+                  updated.email !== undefined ? updated.email : prev.email,
                 position:
                   updated.position !== undefined
                     ? updated.position

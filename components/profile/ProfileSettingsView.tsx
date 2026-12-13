@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
+import { useRouter } from "next/navigation";
 import {
   User,
   Mail,
@@ -12,15 +13,12 @@ import {
   Loader2,
   CheckCircle2,
   AlertCircle,
-  Sparkles,
-  Shield,
   Crown,
-  Check,
-  Radio,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MemberIdBadge } from "@/components/ui/MemberIdBadge";
+import { fetchWithSession } from "@/lib/http/authFetch";
 
 interface ProfileData {
   id: string;
@@ -59,6 +57,7 @@ const COMMON_DEPARTMENTS = [
 ];
 
 export function ProfileSettingsView({ role }: { role: "admin" | "manager" | "employee" }) {
+  const router = useRouter();
   const [profile, setProfile] = useState<ProfileData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -69,6 +68,7 @@ export function ProfileSettingsView({ role }: { role: "admin" | "manager" | "emp
 
   // Form Fields
   const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
   const [position, setPosition] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [department, setDepartment] = useState("");
@@ -79,49 +79,78 @@ export function ProfileSettingsView({ role }: { role: "admin" | "manager" | "emp
     setTimeout(() => setToast(null), 5000);
   };
 
+  const applyProfileToForm = useCallback((d: ProfileData) => {
+    setProfile(d);
+    setFullName(d.fullName || "");
+    setEmail(d.email || "");
+    setPosition(d.position || "");
+    setPhoneNumber(d.phoneNumber || "");
+    setDepartment(d.department || "");
+    setBio(d.bio || "");
+  }, []);
+
   const fetchProfile = useCallback(async () => {
-    // Fast optimistic hydration from local cache
+    // Fast optimistic hydration from local cache while fresh server data loads
     try {
       const cachedStr = localStorage.getItem("tasq_cached_profile");
       if (cachedStr) {
         const cached = JSON.parse(cachedStr);
         if (cached && typeof cached === "object") {
-          setProfile(cached);
-          if (cached.fullName) setFullName(cached.fullName);
-          if (cached.position) setPosition(cached.position);
-          if (cached.phoneNumber) setPhoneNumber(cached.phoneNumber);
-          if (cached.department) setDepartment(cached.department);
-          if (cached.bio) setBio(cached.bio);
+          applyProfileToForm(cached);
         }
       }
     } catch {}
 
     setIsLoading(true);
     try {
-      const res = await fetch("/api/v1/user/profile");
-      const json = await res.json();
-      if (json.success && json.data) {
+      const res = await fetchWithSession("/api/v1/user/profile", {
+        cache: "no-store",
+      });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.success && json.data) {
         const d: ProfileData = json.data;
-        setProfile(d);
-        setFullName(d.fullName || "");
-        setPosition(d.position || "");
-        setPhoneNumber(d.phoneNumber || "");
-        setDepartment(d.department || "");
-        setBio(d.bio || "");
+        applyProfileToForm(d);
         try {
           localStorage.setItem("tasq_cached_profile", JSON.stringify(d));
         } catch {}
+      } else {
+        showToast(json?.error || "Could not load user profile.", "error");
       }
     } catch {
       showToast("Could not load user profile.", "error");
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [applyProfileToForm]);
 
   useEffect(() => {
     fetchProfile();
   }, [fetchProfile]);
+
+  useEffect(() => {
+    const onExternalUpdate = (e: any) => {
+      const updated = e.detail || e.data?.profile;
+      if (updated && profile?.id && updated.id === profile.id) {
+        applyProfileToForm({ ...profile, ...updated });
+      }
+    };
+    window.addEventListener("tasq:profile_updated", onExternalUpdate);
+    let bc: BroadcastChannel | null = null;
+    try {
+      if (typeof window !== "undefined" && "BroadcastChannel" in window) {
+        bc = new BroadcastChannel("tasq-profile-channel");
+        bc.onmessage = (event) => {
+          if (event.data?.type === "PROFILE_UPDATED" && event.data.profile) {
+            onExternalUpdate({ detail: event.data.profile });
+          }
+        };
+      }
+    } catch {}
+    return () => {
+      window.removeEventListener("tasq:profile_updated", onExternalUpdate);
+      if (bc) bc.close();
+    };
+  }, [profile, applyProfileToForm]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -129,43 +158,49 @@ export function ProfileSettingsView({ role }: { role: "admin" | "manager" | "emp
       showToast("Full name is required.", "error");
       return;
     }
+    if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      showToast("Please enter a valid email address.", "error");
+      return;
+    }
 
     setIsSaving(true);
     setToast(null);
 
-    const payload = {
+    const payload: Record<string, any> = {
       fullName: fullName.trim(),
       position: position.trim() || null,
       phoneNumber: phoneNumber.trim() || null,
       department: department.trim() || null,
       bio: bio.trim() || null,
     };
+    if (email.trim() && email.trim().toLowerCase() !== (profile?.email || "").toLowerCase()) {
+      payload.email = email.trim().toLowerCase();
+    }
 
     try {
-      const res = await fetch("/api/v1/user/profile", {
+      const res = await fetchWithSession("/api/v1/user/profile", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
 
-      const json = await res.json();
-      if (json.success && json.data) {
-        setProfile(json.data);
-        showToast("Profile details updated successfully!");
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.success && json.data) {
+        const saved: ProfileData = json.data;
+        applyProfileToForm(saved);
+        showToast("Profile updated and synced across your workspace!");
 
-        // Persist to local storage so instant client navigation immediately picks it up
         try {
-          localStorage.setItem("tasq_cached_profile", JSON.stringify(json.data));
+          localStorage.setItem("tasq_cached_profile", JSON.stringify(saved));
         } catch {}
 
-        // Broadcast real-time profile update to all open tabs and components
         if (typeof window !== "undefined") {
           window.dispatchEvent(
-            new CustomEvent("tasq:profile_updated", { detail: json.data })
+            new CustomEvent("tasq:profile_updated", { detail: saved })
           );
           if ("BroadcastChannel" in window) {
             const bc = new BroadcastChannel("tasq-profile-channel");
-            bc.postMessage({ type: "PROFILE_UPDATED", profile: json.data });
+            bc.postMessage({ type: "PROFILE_UPDATED", profile: saved });
             bc.close();
 
             const actBc = new BroadcastChannel("tasq-activity-channel");
@@ -173,8 +208,9 @@ export function ProfileSettingsView({ role }: { role: "admin" | "manager" | "emp
             actBc.close();
           }
         }
+        router.refresh();
       } else {
-        showToast(json.error || "Failed to update profile.", "error");
+        showToast(json?.error || "Failed to update profile.", "error");
       }
     } catch {
       showToast("Network error while saving profile.", "error");
@@ -185,14 +221,15 @@ export function ProfileSettingsView({ role }: { role: "admin" | "manager" | "emp
 
   const initials = fullName
     ? fullName
-        .split(" ")
+        .trim()
+        .split(/\s+/)
         .map((n) => n[0])
         .join("")
         .slice(0, 2)
         .toUpperCase()
     : "US";
 
-  if (isLoading) {
+  if (isLoading && !profile) {
     return (
       <div className="flex min-h-[400px] items-center justify-center">
         <div className="flex items-center gap-2.5 text-sm font-medium text-slate-500">
@@ -236,7 +273,6 @@ export function ProfileSettingsView({ role }: { role: "admin" | "manager" | "emp
       <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-gradient-to-br from-white via-slate-50 to-primary/5 p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:from-slate-900 dark:via-slate-900/90 dark:to-primary/10">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-4">
-            {/* Avatar Badge */}
             <div className="relative flex h-16 w-16 flex-shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-primary via-indigo-600 to-violet-600 text-xl font-black text-white shadow-md ring-4 ring-white dark:ring-slate-800">
               {initials}
               <span className="absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full border-2 border-white bg-emerald-500 shadow-xs dark:border-slate-900">
@@ -244,10 +280,9 @@ export function ProfileSettingsView({ role }: { role: "admin" | "manager" | "emp
               </span>
             </div>
 
-            {/* Identity Info */}
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
+                <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white break-words">
                   {fullName || "Your Name"}
                 </h2>
                 {profile?.id && (
@@ -255,7 +290,6 @@ export function ProfileSettingsView({ role }: { role: "admin" | "manager" | "emp
                 )}
               </div>
 
-              {/* Live Position Highlight */}
               <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
                 <span className="inline-flex items-center gap-1 rounded-md border border-primary/20 bg-primary/10 px-2 py-0.5 font-bold text-primary dark:text-primary-300">
                   <Briefcase className="h-3 w-3" />
@@ -272,17 +306,16 @@ export function ProfileSettingsView({ role }: { role: "admin" | "manager" | "emp
             </div>
           </div>
 
-          {/* Quick Info Pills */}
-          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
-            {profile?.email && (
-              <div className="flex items-center gap-1.5 rounded-lg border border-slate-200/80 bg-white/80 px-2.5 py-1.5 dark:border-slate-800 dark:bg-slate-800">
-                <Mail className="h-3.5 w-3.5 text-slate-400" />
-                <span>{profile.email}</span>
+          <div className="flex flex-wrap items-center gap-2.5 text-xs text-slate-500 dark:text-slate-400">
+            {(email || profile?.email) && (
+              <div className="flex items-center gap-1.5 rounded-lg border border-slate-200/80 bg-white/80 px-2.5 py-1.5 dark:border-slate-800 dark:bg-slate-800 break-all">
+                <Mail className="h-3.5 w-3.5 text-slate-400 flex-shrink-0" />
+                <span>{email || profile?.email}</span>
               </div>
             )}
             {phoneNumber && (
               <div className="flex items-center gap-1.5 rounded-lg border border-slate-200/80 bg-white/80 px-2.5 py-1.5 dark:border-slate-800 dark:bg-slate-800">
-                <Phone className="h-3.5 w-3.5 text-slate-400" />
+                <Phone className="h-3.5 w-3.5 text-slate-400 flex-shrink-0" />
                 <span>{phoneNumber}</span>
               </div>
             )}
@@ -322,11 +355,11 @@ export function ProfileSettingsView({ role }: { role: "admin" | "manager" | "emp
               />
             </div>
 
-            {/* Position / Job Title */}
+            {/* Position / Designation */}
             <div>
               <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300">
                 <Briefcase className="h-3.5 w-3.5 text-primary" />
-                <span>Job Title / Current Position</span>
+                <span>Designation / Job Title</span>
               </label>
               <Input
                 type="text"
@@ -335,7 +368,6 @@ export function ProfileSettingsView({ role }: { role: "admin" | "manager" | "emp
                 placeholder="e.g. Senior Fullstack Engineer"
                 className="h-10"
               />
-              {/* Position Quick Suggestions */}
               <div className="mt-2 flex flex-wrap gap-1.5">
                 <span className="text-[10px] text-slate-400 self-center mr-1">Quick:</span>
                 {COMMON_POSITIONS.slice(0, 4).map((p) => (
@@ -351,25 +383,26 @@ export function ProfileSettingsView({ role }: { role: "admin" | "manager" | "emp
               </div>
             </div>
 
-            {/* Email Address (Read-only verified) */}
+            {/* Email Address (Editable & synced with auth) */}
             <div>
               <label className="mb-1.5 flex items-center justify-between text-xs font-semibold text-slate-700 dark:text-slate-300">
                 <span className="flex items-center gap-1.5">
-                  <Mail className="h-3.5 w-3.5 text-slate-400" />
+                  <Mail className="h-3.5 w-3.5 text-indigo-500" />
                   <span>Email Address</span>
                 </span>
                 <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
-                  Verified Account
+                  Synced Login Email
                 </span>
               </label>
               <Input
                 type="email"
-                value={profile?.email || ""}
-                disabled
-                className="h-10 cursor-not-allowed bg-slate-50 text-slate-500 dark:bg-slate-800/60 dark:text-slate-400"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="name@company.com"
+                className="h-10"
               />
               <p className="mt-1 text-[11px] text-slate-400">
-                Primary authentication email address linked to your workspace.
+                Used for sign-in, notifications, and your team directory card.
               </p>
             </div>
 
@@ -404,7 +437,6 @@ export function ProfileSettingsView({ role }: { role: "admin" | "manager" | "emp
                 placeholder="e.g. Engineering, Product, Design"
                 className="h-10"
               />
-              {/* Department Quick Suggestions */}
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {COMMON_DEPARTMENTS.slice(0, 4).map((d) => (
                   <button
@@ -456,7 +488,7 @@ export function ProfileSettingsView({ role }: { role: "admin" | "manager" | "emp
         {/* Submit Action Bar */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <div className="text-xs text-slate-500 dark:text-slate-400">
-            Clicking save updates database records and syncs position across all team views.
+            Saving updates your database record and syncs name, email, and designation everywhere.
           </div>
 
           <Button

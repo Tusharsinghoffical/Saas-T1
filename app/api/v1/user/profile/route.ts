@@ -8,7 +8,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const updateProfileSchema = z.object({
-  fullName: z.string().min(1, "Name cannot be empty").max(100).optional(),
+  fullName: z.string().trim().min(1, "Name cannot be empty").max(100).optional(),
+  email: z.string().trim().email("Please enter a valid email address").max(160).optional(),
   position: z.string().max(100).nullable().optional(),
   phoneNumber: z.string().max(30).nullable().optional(),
   bio: z.string().max(500).nullable().optional(),

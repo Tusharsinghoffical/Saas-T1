@@ -428,6 +428,7 @@ export class SupabaseUserRepository implements IUserRepository {
     orgId: string,
     updates: {
       fullName?: string;
+      email?: string;
       position?: string | null;
       phoneNumber?: string | null;
       bio?: string | null;
@@ -440,6 +441,7 @@ export class SupabaseUserRepository implements IUserRepository {
         id: userId,
         orgId,
         fullName: updates.fullName || "Demo User",
+        email: updates.email || "demo@tasq-one.com",
         role: "admin",
         avatarUrl: updates.avatarUrl || null,
         position: updates.position || "Software Engineer",
@@ -459,10 +461,24 @@ export class SupabaseUserRepository implements IUserRepository {
     const userClient = this.getClient();
     const client = adminClient || userClient;
 
-    // 1. Dual-write backup payload inside notification_preferences JSONB (guaranteed to exist on profiles table)
+    // Fetch existing notification_preferences so we preserve user notification settings
+    let existingPrefs: Record<string, any> = { email: true, in_app: true };
+    try {
+      const { data: existingRow } = await (client.from("profiles") as any)
+        .select("notification_preferences")
+        .eq("id", userId)
+        .maybeSingle();
+      if (
+        existingRow?.notification_preferences &&
+        typeof existingRow.notification_preferences === "object"
+      ) {
+        existingPrefs = { ...existingRow.notification_preferences };
+      }
+    } catch {}
+
+    // 1. Dual-write backup payload inside notification_preferences JSONB (merged safely)
     const jsonbPreferences: Record<string, any> = {
-      email: true,
-      in_app: true,
+      ...existingPrefs,
       ...(updates.fullName !== undefined ? { fullName: updates.fullName.trim() } : {}),
       ...(updates.position !== undefined ? { position: updates.position?.trim() || null } : {}),
       ...(updates.department !== undefined ? { department: updates.department?.trim() || null } : {}),
@@ -471,7 +487,7 @@ export class SupabaseUserRepository implements IUserRepository {
       ...(updates.avatarUrl !== undefined ? { avatarUrl: updates.avatarUrl || null } : {}),
     };
 
-    // 2. Synchronize Supabase Auth user_metadata so JWT & auth session retain personal identity
+    // 2. Synchronize Supabase Auth user_metadata and optional email change
     const metaUpdates: Record<string, any> = {};
     if (updates.fullName !== undefined) metaUpdates.full_name = updates.fullName.trim();
     if (updates.avatarUrl !== undefined) metaUpdates.avatar_url = updates.avatarUrl;
@@ -480,7 +496,47 @@ export class SupabaseUserRepository implements IUserRepository {
     if (updates.phoneNumber !== undefined) metaUpdates.phone_number = updates.phoneNumber?.trim() || null;
     if (updates.bio !== undefined) metaUpdates.bio = updates.bio?.trim() || null;
 
-    if (Object.keys(metaUpdates).length > 0) {
+    let resolvedEmail: string | undefined;
+    const cleanEmail = updates.email?.trim().toLowerCase();
+    let currentAuthEmail: string | undefined;
+    try {
+      const { data: authData } = await userClient.auth.getUser();
+      currentAuthEmail = authData?.user?.email?.toLowerCase();
+    } catch {}
+
+    const shouldUpdateEmail = Boolean(cleanEmail && cleanEmail !== currentAuthEmail);
+
+    if (shouldUpdateEmail && cleanEmail) {
+      let emailUpdated = false;
+      if (adminClient?.auth?.admin) {
+        const { data: adminAuthData, error: adminAuthErr } =
+          await adminClient.auth.admin.updateUserById(userId, {
+            email: cleanEmail,
+            email_confirm: true,
+            ...(Object.keys(metaUpdates).length > 0 ? { user_metadata: metaUpdates } : {}),
+          });
+        if (adminAuthErr) {
+          throw new ValidationError(
+            adminAuthErr.message || "Could not update email address."
+          );
+        }
+        resolvedEmail = adminAuthData?.user?.email || cleanEmail;
+        emailUpdated = true;
+      }
+
+      if (!emailUpdated) {
+        const { data: userAuthData, error: userAuthErr } = await userClient.auth.updateUser({
+          email: cleanEmail,
+          ...(Object.keys(metaUpdates).length > 0 ? { data: metaUpdates } : {}),
+        });
+        if (userAuthErr) {
+          throw new ValidationError(
+            userAuthErr.message || "Could not update email address."
+          );
+        }
+        resolvedEmail = userAuthData?.user?.email || cleanEmail;
+      }
+    } else if (Object.keys(metaUpdates).length > 0) {
       if (adminClient?.auth?.admin) {
         try {
           await adminClient.auth.admin.updateUserById(userId, {
@@ -495,9 +551,8 @@ export class SupabaseUserRepository implements IUserRepository {
       } catch {}
     }
 
-    // 3. Database persistence: Tier 1 (All native columns + JSONB backup)
+    // 3. Database persistence: Tier 1 (All native columns + JSONB backup, without non-existent updated_at)
     const dbUpdates: Record<string, any> = {
-      updated_at: new Date().toISOString(),
       notification_preferences: jsonbPreferences,
     };
     if (updates.fullName !== undefined) dbUpdates.full_name = updates.fullName.trim();
@@ -508,6 +563,7 @@ export class SupabaseUserRepository implements IUserRepository {
     if (updates.avatarUrl !== undefined) dbUpdates.avatar_url = updates.avatarUrl || null;
 
     let updated: any = null;
+    let lastErrorMessage = "";
 
     try {
       const { data, error } = await (client.from("profiles") as any)
@@ -518,14 +574,17 @@ export class SupabaseUserRepository implements IUserRepository {
 
       if (!error && data) {
         updated = data;
+      } else if (error) {
+        lastErrorMessage = error.message;
       }
-    } catch {}
+    } catch (e: any) {
+      lastErrorMessage = e?.message || "";
+    }
 
     // Tier 2: Fallback if individual columns (position/department/etc) are not migrated yet in PostgreSQL
     if (!updated) {
       try {
         const coreUpdates: Record<string, any> = {
-          updated_at: new Date().toISOString(),
           notification_preferences: jsonbPreferences,
         };
         if (updates.fullName !== undefined) coreUpdates.full_name = updates.fullName.trim();
@@ -539,30 +598,35 @@ export class SupabaseUserRepository implements IUserRepository {
 
         if (!error && data) {
           updated = data;
+        } else if (error) {
+          lastErrorMessage = error.message;
         }
-      } catch {}
+      } catch (e: any) {
+        lastErrorMessage = e?.message || "";
+      }
     }
 
     // Tier 3: Retry with userClient if adminClient had permissions/key issues
     if (!updated && client !== userClient) {
       try {
-        const coreUpdates: Record<string, any> = {
-          updated_at: new Date().toISOString(),
-          notification_preferences: jsonbPreferences,
-        };
-        if (updates.fullName !== undefined) coreUpdates.full_name = updates.fullName.trim();
-        if (updates.avatarUrl !== undefined) coreUpdates.avatar_url = updates.avatarUrl;
-
-        const { data } = await (userClient.from("profiles") as any)
-          .update(coreUpdates)
+        const { data, error } = await (userClient.from("profiles") as any)
+          .update(dbUpdates)
           .eq("id", userId)
           .select()
           .maybeSingle();
 
-        if (data) {
+        if (!error && data) {
           updated = data;
+        } else if (error) {
+          lastErrorMessage = error.message;
         }
-      } catch {}
+      } catch (e: any) {
+        lastErrorMessage = e?.message || "";
+      }
+    }
+
+    if (!updated) {
+      throw new Error(lastErrorMessage || "Failed to save profile changes to database.");
     }
 
     // Invalidate auth and redis caches so subsequent requests read fresh data immediately
@@ -581,13 +645,14 @@ export class SupabaseUserRepository implements IUserRepository {
     return {
       id: userId,
       orgId: updated?.org_id || orgId,
-      fullName: updated?.full_name || updates.fullName || notif.fullName || "Team Member",
+      fullName: updated?.full_name ?? updates.fullName ?? notif.fullName ?? "Team Member",
+      email: resolvedEmail || currentAuthEmail,
       role: updated?.role || "employee",
-      avatarUrl: updated?.avatar_url || updates.avatarUrl || notif.avatarUrl || null,
-      position: updated?.position || updates.position || notif.position || null,
-      phoneNumber: updated?.phone_number || updates.phoneNumber || notif.phoneNumber || null,
-      bio: updated?.bio || updates.bio || notif.bio || null,
-      department: updated?.department || updates.department || notif.department || null,
+      avatarUrl: updated?.avatar_url !== undefined ? updated.avatar_url : (updates.avatarUrl ?? notif.avatarUrl ?? null),
+      position: updated?.position !== undefined ? updated.position : (updates.position ?? notif.position ?? null),
+      phoneNumber: updated?.phone_number !== undefined ? updated.phone_number : (updates.phoneNumber ?? notif.phoneNumber ?? null),
+      bio: updated?.bio !== undefined ? updated.bio : (updates.bio ?? notif.bio ?? null),
+      department: updated?.department !== undefined ? updated.department : (updates.department ?? notif.department ?? null),
       notificationPreferences: notif,
       createdAt: updated?.created_at || new Date().toISOString(),
       deletedAt: updated?.deleted_at || null,
