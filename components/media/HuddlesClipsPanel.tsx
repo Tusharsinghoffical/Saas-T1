@@ -116,6 +116,7 @@ export function HuddlesClipsPanel({
   const [busyHuddleId, setBusyHuddleId] = useState<string | null>(null);
 
   const [consentAccepted, setConsentAccepted] = useState(false);
+  const [showAllClips, setShowAllClips] = useState(true);
   const [playbackUrl, setPlaybackUrl] = useState<string | null>(null);
   const [playbackMime, setPlaybackMime] = useState<string>("audio/webm");
   const [playingClipId, setPlayingClipId] = useState<string | null>(null);
@@ -289,7 +290,7 @@ export function HuddlesClipsPanel({
   const loadData = useCallback(async () => {
     setErrorMsg(null);
     const qs =
-      targetType === "channel" && targetChannelId
+      !showAllClips && targetType === "channel" && targetChannelId
         ? `?channelId=${encodeURIComponent(targetChannelId)}`
         : "";
     try {
@@ -323,7 +324,7 @@ export function HuddlesClipsPanel({
     } finally {
       setIsLoading(false);
     }
-  }, [targetType, targetChannelId, activeHuddleId, teardownWebRtc]);
+  }, [showAllClips, targetType, targetChannelId, activeHuddleId, teardownWebRtc]);
 
   useEffect(() => {
     loadData();
@@ -1092,10 +1093,21 @@ export function HuddlesClipsPanel({
 
         {/* Ephemeral Clips */}
         <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900/60">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
-              Ephemeral Voice Clips ({clips.length})
-            </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+                Ephemeral Voice Clips ({clips.length})
+              </h2>
+              {!channelId && targetType === "channel" && targetChannelId && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllClips((v) => !v)}
+                  className="rounded-md border border-slate-200 px-2 py-0.5 text-[11px] font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                >
+                  {showAllClips ? "All Visible" : "Channel Only"}
+                </button>
+              )}
+            </div>
             {!isRecording ? (
               <button
                 type="button"

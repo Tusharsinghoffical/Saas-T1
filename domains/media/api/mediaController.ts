@@ -92,9 +92,13 @@ export const mediaController = {
       if (!channelCheck.success) {
         throw new ValidationError("Invalid channel ID format.");
       }
-      return mediaRepository.listActiveClips(context.orgId, channelCheck.data);
+      return mediaRepository.listActiveClips(
+        context.orgId,
+        channelCheck.data,
+        context.userId
+      );
     }
-    return mediaRepository.listActiveClips(context.orgId, null);
+    return mediaRepository.listActiveClips(context.orgId, null, context.userId);
   },
 
   async createClipUpload(body: unknown) {

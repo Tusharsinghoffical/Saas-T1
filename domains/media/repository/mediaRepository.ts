@@ -1,4 +1,4 @@
-import { createAdminClient } from "@/infrastructure/supabase/supabaseServer";
+import { createServerDbClient } from "@/infrastructure/supabase/supabaseServer";
 import { EphemeralMediaRecord, HuddleRecord } from "../entities/EphemeralMediaPolicy";
 
 export interface IMediaRepository {
@@ -13,7 +13,11 @@ export interface IMediaRepository {
   leaveHuddle(huddleId: string, userId: string, orgId: string): Promise<void>;
   endHuddle(huddleId: string, orgId: string): Promise<void>;
 
-  listActiveClips(orgId: string, channelId?: string | null): Promise<EphemeralMediaRecord[]>;
+  listActiveClips(
+    orgId: string,
+    channelId?: string | null,
+    viewerUserId?: string
+  ): Promise<EphemeralMediaRecord[]>;
   getClipById(clipId: string, orgId: string): Promise<EphemeralMediaRecord | null>;
   createClip(input: {
     id: string;
@@ -80,7 +84,7 @@ function mapClip(r: any): EphemeralMediaRecord {
 
 export class SupabaseMediaRepository implements IMediaRepository {
   async listActiveHuddles(orgId: string): Promise<HuddleRecord[]> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data, error } = await (admin.from("huddles") as any)
       .select("*")
       .eq("org_id", orgId)
@@ -91,7 +95,7 @@ export class SupabaseMediaRepository implements IMediaRepository {
   }
 
   async getHuddleById(huddleId: string, orgId: string): Promise<HuddleRecord | null> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data, error } = await (admin.from("huddles") as any)
       .select("*")
       .eq("id", huddleId)
@@ -106,7 +110,7 @@ export class SupabaseMediaRepository implements IMediaRepository {
     channelId?: string | null;
     startedBy: string;
   }): Promise<HuddleRecord> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data, error } = await (admin.from("huddles") as any)
       .insert({
         org_id: input.orgId,
@@ -126,7 +130,7 @@ export class SupabaseMediaRepository implements IMediaRepository {
   }
 
   async joinHuddle(huddleId: string, userId: string, orgId: string): Promise<void> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { error } = await (admin.from("huddle_participants") as any).upsert({
       huddle_id: huddleId,
       user_id: userId,
@@ -137,7 +141,7 @@ export class SupabaseMediaRepository implements IMediaRepository {
   }
 
   async leaveHuddle(huddleId: string, userId: string, orgId: string): Promise<void> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     await (admin.from("huddle_participants") as any)
       .update({ left_at: new Date().toISOString() })
       .eq("huddle_id", huddleId)
@@ -146,7 +150,7 @@ export class SupabaseMediaRepository implements IMediaRepository {
   }
 
   async endHuddle(huddleId: string, orgId: string): Promise<void> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { error } = await (admin.from("huddles") as any)
       .update({ ended_at: new Date().toISOString() })
       .eq("id", huddleId)
@@ -154,8 +158,12 @@ export class SupabaseMediaRepository implements IMediaRepository {
     if (error) throw new Error(`Failed to end huddle: ${error.message}`);
   }
 
-  async listActiveClips(orgId: string, channelId?: string | null): Promise<EphemeralMediaRecord[]> {
-    const admin = createAdminClient();
+  async listActiveClips(
+    orgId: string,
+    channelId?: string | null,
+    viewerUserId?: string
+  ): Promise<EphemeralMediaRecord[]> {
+    const admin = createServerDbClient();
     let q = (admin.from("ephemeral_media") as any)
       .select("*")
       .eq("org_id", orgId)
@@ -168,11 +176,18 @@ export class SupabaseMediaRepository implements IMediaRepository {
     }
     const { data, error } = await q;
     if (error) throw new Error(`Failed to list ephemeral clips: ${error.message}`);
-    return (data ?? []).map(mapClip);
+    const clips: EphemeralMediaRecord[] = (data ?? []).map(mapClip);
+    if (!viewerUserId) return clips;
+    return clips.filter(
+      (c) =>
+        !c.dmRecipientId ||
+        c.dmRecipientId === viewerUserId ||
+        c.senderId === viewerUserId
+    );
   }
 
   async getClipById(clipId: string, orgId: string): Promise<EphemeralMediaRecord | null> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data, error } = await (admin.from("ephemeral_media") as any)
       .select("*")
       .eq("id", clipId)
@@ -195,7 +210,7 @@ export class SupabaseMediaRepository implements IMediaRepository {
     deletePolicy: "all_played_or_ttl" | "ttl_only";
     expiresAt: string;
   }): Promise<EphemeralMediaRecord> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data, error } = await (admin.from("ephemeral_media") as any)
       .insert({
         id: input.id,
@@ -222,7 +237,7 @@ export class SupabaseMediaRepository implements IMediaRepository {
     orgId: string;
     playbackTokenHash: string;
   }): Promise<void> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     await (admin.from("ephemeral_media_views") as any).upsert({
       media_id: input.mediaId,
       user_id: input.userId,
@@ -239,7 +254,7 @@ export class SupabaseMediaRepository implements IMediaRepository {
     playbackTokenHash: string;
     senderId?: string;
   }): Promise<{ verified: boolean; playedCount: number }> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data: view } = await (admin.from("ephemeral_media_views") as any)
       .select("*")
       .eq("media_id", input.mediaId)
@@ -269,7 +284,7 @@ export class SupabaseMediaRepository implements IMediaRepository {
   async countExpectedRecipients(clip: EphemeralMediaRecord): Promise<number> {
     if (clip.dmRecipientId) return 1;
     if (!clip.channelId) return 1;
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { count } = await (admin.from("channel_members") as any)
       .select("user_id", { count: "exact", head: true })
       .eq("channel_id", clip.channelId)
@@ -278,7 +293,7 @@ export class SupabaseMediaRepository implements IMediaRepository {
   }
 
   async markClipDeleted(clipId: string, orgId: string): Promise<void> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     await (admin.from("ephemeral_media") as any)
       .update({
         object_key: null,
@@ -289,7 +304,7 @@ export class SupabaseMediaRepository implements IMediaRepository {
   }
 
   async listExpiredUndeletedClips(limit: number = 100): Promise<EphemeralMediaRecord[]> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data, error } = await (admin.from("ephemeral_media") as any)
       .select("*")
       .is("deleted_at", null)
@@ -300,7 +315,7 @@ export class SupabaseMediaRepository implements IMediaRepository {
   }
 
   async verifyChannelInOrg(channelId: string, orgId: string, userId: string): Promise<boolean> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data: channel } = await (admin.from("channels") as any)
       .select("id, org_id, channel_type")
       .eq("id", channelId)
@@ -319,7 +334,7 @@ export class SupabaseMediaRepository implements IMediaRepository {
   }
 
   async verifyUserInOrg(targetUserId: string, orgId: string): Promise<boolean> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data } = await (admin.from("profiles") as any)
       .select("id")
       .eq("id", targetUserId)
