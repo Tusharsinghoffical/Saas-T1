@@ -1,6 +1,5 @@
 import {
-  createAdminClient,
-  createClient,
+  createServerDbClient,
 } from "@/infrastructure/supabase/supabaseServer";
 import {
   AutomationAction,
@@ -58,7 +57,7 @@ function mapRule(r: any): AutomationRule {
 
 export class SupabaseAutomationRepository implements IAutomationRepository {
   async listRules(orgId: string, projectId?: string | null): Promise<AutomationRule[]> {
-    const supabase = createClient();
+    const supabase = createServerDbClient();
     let q = (supabase as any)
       .from("automation_rules")
       .select("*")
@@ -72,7 +71,7 @@ export class SupabaseAutomationRepository implements IAutomationRepository {
   }
 
   async countOrgRules(orgId: string): Promise<number> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { count } = await (admin as any)
       .from("automation_rules")
       .select("id", { count: "exact", head: true })
@@ -82,7 +81,7 @@ export class SupabaseAutomationRepository implements IAutomationRepository {
   }
 
   async getRuleById(ruleId: string, orgId: string): Promise<AutomationRule | null> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data } = await (admin as any)
       .from("automation_rules")
       .select("*")
@@ -102,7 +101,7 @@ export class SupabaseAutomationRepository implements IAutomationRepository {
     action: AutomationAction;
     createdBy: string;
   }): Promise<AutomationRule> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data, error } = await (admin as any)
       .from("automation_rules")
       .insert({
@@ -122,7 +121,7 @@ export class SupabaseAutomationRepository implements IAutomationRepository {
   }
 
   async toggleRule(ruleId: string, orgId: string, isActive: boolean): Promise<AutomationRule> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data, error } = await (admin as any)
       .from("automation_rules")
       .update({ is_active: isActive, updated_at: new Date().toISOString() })
@@ -136,7 +135,7 @@ export class SupabaseAutomationRepository implements IAutomationRepository {
   }
 
   async softDeleteRule(ruleId: string, orgId: string): Promise<void> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { error } = await (admin as any)
       .from("automation_rules")
       .update({ deleted_at: new Date().toISOString(), is_active: false })
@@ -150,7 +149,7 @@ export class SupabaseAutomationRepository implements IAutomationRepository {
     triggerType: AutomationTriggerType,
     projectId?: string | null
   ): Promise<AutomationRule[]> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data } = await (admin as any)
       .from("automation_rules")
       .select("*")
@@ -170,7 +169,7 @@ export class SupabaseAutomationRepository implements IAutomationRepository {
     status: "success" | "skipped" | "failed";
     errorMessage?: string | null;
   }): Promise<void> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     await (admin as any).from("automation_runs").insert({
       org_id: input.orgId,
       rule_id: input.ruleId,

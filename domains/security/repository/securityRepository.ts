@@ -1,4 +1,4 @@
-import { createAdminClient } from "@/infrastructure/supabase/supabaseServer";
+import { createServerDbClient } from "@/infrastructure/supabase/supabaseServer";
 import { CustomRoleRecord, GranularPermission, OrgSecurityPolicyRecord } from "../entities/SecurityPolicy";
 
 export interface ISecurityRepository {
@@ -40,7 +40,7 @@ export interface ISecurityRepository {
 
 export class SupabaseSecurityRepository implements ISecurityRepository {
   async getOrgPolicy(orgId: string): Promise<OrgSecurityPolicyRecord> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data } = await (admin.from("org_security_policies") as any)
       .select("*")
       .eq("org_id", orgId)
@@ -80,18 +80,21 @@ export class SupabaseSecurityRepository implements ISecurityRepository {
     guestMaxExpiryDays: number;
     ssoConfig: Record<string, unknown>;
   }): Promise<OrgSecurityPolicyRecord> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data, error } = await (admin.from("org_security_policies") as any)
-      .upsert({
-        org_id: input.orgId,
-        require_mfa: input.requireMfa,
-        session_timeout_minutes: input.sessionTimeoutMinutes,
-        ip_allowlist_cidrs: input.ipAllowlistCidrs,
-        data_retention_days: input.dataRetentionDays,
-        guest_max_expiry_days: input.guestMaxExpiryDays,
-        sso_config: input.ssoConfig,
-        updated_at: new Date().toISOString(),
-      })
+      .upsert(
+        {
+          org_id: input.orgId,
+          require_mfa: input.requireMfa,
+          session_timeout_minutes: input.sessionTimeoutMinutes,
+          ip_allowlist_cidrs: input.ipAllowlistCidrs,
+          data_retention_days: input.dataRetentionDays,
+          guest_max_expiry_days: input.guestMaxExpiryDays,
+          sso_config: input.ssoConfig,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "org_id" }
+      )
       .select()
       .single();
     if (error || !data) throw new Error(`Failed to save org security policy: ${error?.message}`);
@@ -108,7 +111,7 @@ export class SupabaseSecurityRepository implements ISecurityRepository {
   }
 
   async listCustomRoles(orgId: string): Promise<CustomRoleRecord[]> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data, error } = await (admin.from("custom_roles") as any)
       .select("*")
       .eq("org_id", orgId)
@@ -132,7 +135,7 @@ export class SupabaseSecurityRepository implements ISecurityRepository {
     permissions: GranularPermission[];
     createdBy: string;
   }): Promise<CustomRoleRecord> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data, error } = await (admin.from("custom_roles") as any)
       .insert({
         org_id: input.orgId,
@@ -155,7 +158,7 @@ export class SupabaseSecurityRepository implements ISecurityRepository {
   }
 
   async softDeleteCustomRole(roleId: string, orgId: string): Promise<void> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     await (admin.from("custom_roles") as any)
       .update({ deleted_at: new Date().toISOString() })
       .eq("id", roleId)
@@ -163,7 +166,7 @@ export class SupabaseSecurityRepository implements ISecurityRepository {
   }
 
   async getMfaEnrollment(userId: string, orgId: string): Promise<any | null> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data } = await (admin.from("user_mfa_enrollments") as any)
       .select("*")
       .eq("user_id", userId)
@@ -180,21 +183,24 @@ export class SupabaseSecurityRepository implements ISecurityRepository {
     enabled: boolean;
     verifiedAt?: string | null;
   }): Promise<void> {
-    const admin = createAdminClient();
-    const { error } = await (admin.from("user_mfa_enrollments") as any).upsert({
-      user_id: input.userId,
-      org_id: input.orgId,
-      totp_secret_encrypted: input.totpSecretEncrypted,
-      recovery_code_hashes: input.recoveryCodeHashes,
-      enabled: input.enabled,
-      verified_at: input.verifiedAt ?? null,
-      updated_at: new Date().toISOString(),
-    });
+    const admin = createServerDbClient();
+    const { error } = await (admin.from("user_mfa_enrollments") as any).upsert(
+      {
+        user_id: input.userId,
+        org_id: input.orgId,
+        totp_secret_encrypted: input.totpSecretEncrypted,
+        recovery_code_hashes: input.recoveryCodeHashes,
+        enabled: input.enabled,
+        verified_at: input.verifiedAt ?? null,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "user_id" }
+    );
     if (error) throw new Error(`Failed to update MFA enrollment: ${error.message}`);
   }
 
   async listSessions(orgId: string, userId?: string): Promise<any[]> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     let q = (admin.from("user_security_sessions") as any)
       .select("*")
       .eq("org_id", orgId)
@@ -208,7 +214,7 @@ export class SupabaseSecurityRepository implements ISecurityRepository {
   }
 
   async revokeSession(sessionId: string, orgId: string): Promise<void> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     await (admin.from("user_security_sessions") as any)
       .update({ revoked_at: new Date().toISOString() })
       .eq("id", sessionId)
@@ -219,7 +225,7 @@ export class SupabaseSecurityRepository implements ISecurityRepository {
     orgId: string,
     filters: { action?: string; entity?: string; limit?: number }
   ): Promise<any[]> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     let q = (admin.from("activity_logs") as any)
       .select("id, actor_id, action, entity, entity_id, diff, created_at")
       .eq("org_id", orgId)

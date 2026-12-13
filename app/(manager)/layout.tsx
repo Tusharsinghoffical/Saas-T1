@@ -156,7 +156,7 @@ export default function ManagerLayout({
     : "MG";
 
   return (
-    <div className="flex min-h-screen w-full overflow-x-hidden bg-slate-50/70 dark:bg-slate-950">
+    <div className="flex min-h-screen w-full overflow-x-clip bg-slate-50/70 dark:bg-slate-950">
       {/* ── Redesigned Modern Sidebar ── */}
       <DashboardSidebar
         role="manager"

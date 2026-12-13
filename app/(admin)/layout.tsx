@@ -190,7 +190,7 @@ export default function AdminLayout({
     : "AD";
 
   return (
-    <div className="flex min-h-screen w-full overflow-x-hidden bg-slate-50/70 dark:bg-slate-950">
+    <div className="flex min-h-screen w-full overflow-x-clip bg-slate-50/70 dark:bg-slate-950">
       <SessionGuard />
       {/* ── Redesigned Modern Sidebar ── */}
       <DashboardSidebar

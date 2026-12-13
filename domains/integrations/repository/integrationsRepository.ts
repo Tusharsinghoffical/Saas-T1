@@ -1,4 +1,4 @@
-import { createAdminClient } from "@/infrastructure/supabase/supabaseServer";
+import { createServerDbClient } from "@/infrastructure/supabase/supabaseServer";
 
 export type IntegrationProvider =
   | "slack"
@@ -176,7 +176,7 @@ function mapDelivery(r: any): WebhookDeliveryRecord {
 
 export class SupabaseIntegrationsRepository implements IIntegrationsRepository {
   async listApiKeys(orgId: string): Promise<ApiKeyRecord[]> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data, error } = await (admin as any)
       .from("api_keys")
       .select("id, org_id, name, key_prefix, scopes, last_used_at, expires_at, revoked_at, created_at")
@@ -195,7 +195,7 @@ export class SupabaseIntegrationsRepository implements IIntegrationsRepository {
     expiresAt?: string | null;
     createdBy: string;
   }): Promise<ApiKeyRecord> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data, error } = await (admin as any)
       .from("api_keys")
       .insert({
@@ -214,7 +214,7 @@ export class SupabaseIntegrationsRepository implements IIntegrationsRepository {
   }
 
   async revokeApiKey(keyId: string, orgId: string): Promise<void> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     await (admin as any)
       .from("api_keys")
       .update({ revoked_at: new Date().toISOString() })
@@ -223,7 +223,7 @@ export class SupabaseIntegrationsRepository implements IIntegrationsRepository {
   }
 
   async findActiveApiKeyByHash(keyHash: string) {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data } = await (admin as any)
       .from("api_keys")
       .select("*")
@@ -238,7 +238,7 @@ export class SupabaseIntegrationsRepository implements IIntegrationsRepository {
   }
 
   async touchApiKeyLastUsed(keyId: string, orgId: string): Promise<void> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     await (admin as any)
       .from("api_keys")
       .update({ last_used_at: new Date().toISOString() })
@@ -247,7 +247,7 @@ export class SupabaseIntegrationsRepository implements IIntegrationsRepository {
   }
 
   async listWebhookEndpoints(orgId: string): Promise<WebhookEndpointRecord[]> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data, error } = await (admin as any)
       .from("webhook_endpoints")
       .select("*")
@@ -266,7 +266,7 @@ export class SupabaseIntegrationsRepository implements IIntegrationsRepository {
     events: string[];
     createdBy: string;
   }): Promise<WebhookEndpointRecord> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data, error } = await (admin as any)
       .from("webhook_endpoints")
       .insert({
@@ -285,7 +285,7 @@ export class SupabaseIntegrationsRepository implements IIntegrationsRepository {
   }
 
   async softDeleteWebhookEndpoint(endpointId: string, orgId: string): Promise<void> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     await (admin as any)
       .from("webhook_endpoints")
       .update({ deleted_at: new Date().toISOString(), is_active: false })
@@ -294,7 +294,7 @@ export class SupabaseIntegrationsRepository implements IIntegrationsRepository {
   }
 
   async listWebhookDeliveries(orgId: string): Promise<WebhookDeliveryRecord[]> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data, error } = await (admin as any)
       .from("webhook_deliveries")
       .select("*")
@@ -311,7 +311,7 @@ export class SupabaseIntegrationsRepository implements IIntegrationsRepository {
     eventType: string;
     payload: Record<string, unknown>;
   }): Promise<WebhookDeliveryRecord> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data, error } = await (admin as any)
       .from("webhook_deliveries")
       .insert({
@@ -339,7 +339,7 @@ export class SupabaseIntegrationsRepository implements IIntegrationsRepository {
       lastError: string | null;
     }>
   ): Promise<void> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const payload: Record<string, unknown> = {};
     if (updates.status !== undefined) payload.status = updates.status;
     if (updates.attempts !== undefined) payload.attempts = updates.attempts;
@@ -354,7 +354,7 @@ export class SupabaseIntegrationsRepository implements IIntegrationsRepository {
   }
 
   async getDeliveryWithEndpoint(deliveryId: string, orgId: string) {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data } = await (admin as any)
       .from("webhook_deliveries")
       .select("*, webhook_endpoints!inner(*)")
@@ -369,7 +369,7 @@ export class SupabaseIntegrationsRepository implements IIntegrationsRepository {
   }
 
   async listDueWebhookDeliveries() {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const nowIso = new Date().toISOString();
     const { data } = await (admin as any)
       .from("webhook_deliveries")
@@ -392,7 +392,7 @@ export class SupabaseIntegrationsRepository implements IIntegrationsRepository {
     tokenHash: string;
     createdBy: string;
   }) {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data, error } = await (admin as any)
       .from("incoming_webhook_tokens")
       .insert({
@@ -414,7 +414,7 @@ export class SupabaseIntegrationsRepository implements IIntegrationsRepository {
   }
 
   async findIncomingWebhookByHash(tokenHash: string) {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data } = await (admin as any)
       .from("incoming_webhook_tokens")
       .select("id, org_id, project_id")
@@ -427,7 +427,7 @@ export class SupabaseIntegrationsRepository implements IIntegrationsRepository {
   }
 
   async listConnections(orgId: string): Promise<IntegrationConnectionRecord[]> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data, error } = await (admin as any)
       .from("integration_connections")
       .select("id, org_id, provider, config_json, is_active, created_at, updated_at")
@@ -453,7 +453,7 @@ export class SupabaseIntegrationsRepository implements IIntegrationsRepository {
     encryptedTokens?: string | null;
     createdBy: string;
   }): Promise<IntegrationConnectionRecord> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     const { data, error } = await (admin as any)
       .from("integration_connections")
       .insert({
@@ -479,7 +479,7 @@ export class SupabaseIntegrationsRepository implements IIntegrationsRepository {
   }
 
   async softDeleteConnection(connectionId: string, orgId: string): Promise<void> {
-    const admin = createAdminClient();
+    const admin = createServerDbClient();
     await (admin as any)
       .from("integration_connections")
       .update({ deleted_at: new Date().toISOString(), is_active: false })

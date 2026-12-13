@@ -14,6 +14,8 @@ import {
   Copy,
   Check,
   X,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from "lucide-react";
 import { Logo } from "@/components/ui/Logo";
 import { performClientSignOut } from "@/lib/auth/clientSignOut";
@@ -201,10 +203,10 @@ export function DashboardSidebar({
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           {/* Brand Header */}
           <div
-            className={`flex h-[76px] flex-shrink-0 items-center border-b border-slate-200/70 dark:border-slate-800/80 ${
+            className={`flex flex-shrink-0 items-center border-b border-slate-200/70 dark:border-slate-800/80 ${
               isCollapsed
-                ? "justify-center px-2"
-                : "justify-between px-4 sm:px-5"
+                ? "flex-col justify-center gap-1.5 px-2 py-3"
+                : "h-[76px] justify-between px-4 sm:px-5"
             }`}
           >
             {/* Brand Logo (prominently displays official TASQ-ONE brand in both expanded and collapsed states) */}
@@ -229,7 +231,25 @@ export function DashboardSidebar({
               </div>
             )}
 
-            {/* Mobile Close Button (only inside mobile slide-over) */}
+            {/* Desktop Collapse / Expand Button + Mobile Close Button */}
+            {!isMobile && (
+              <button
+                type="button"
+                onClick={onToggleCollapse}
+                aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+                title={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+                className={`flex items-center justify-center rounded-lg border border-slate-200/80 bg-slate-50 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 dark:border-slate-800 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white ${
+                  isCollapsed ? "mt-1 h-7 w-7" : "h-8 w-8 flex-shrink-0"
+                }`}
+              >
+                {isCollapsed ? (
+                  <PanelLeftOpen className="h-3.5 w-3.5" />
+                ) : (
+                  <PanelLeftClose className="h-4 w-4" />
+                )}
+              </button>
+            )}
+
             {isMobile && (
               <button
                 type="button"
