@@ -371,13 +371,13 @@ export function DashboardSidebar({
                         }`}
                         title={isCollapsed ? item.name : undefined}
                       >
-                        {/* Active Left Indicator Bar */}
-                        {isActive && !isCollapsed && (
-                          <span className="pointer-events-none absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-indigo-600 dark:bg-indigo-400" />
-                        )}
-                        {isActive && isCollapsed && (
-                          <span className="pointer-events-none absolute -left-1 top-2 bottom-2 w-1 rounded-r-full bg-indigo-600 dark:bg-indigo-400" />
-                        )}
+                        {/* Active Left Indicator Bar (always rendered for deterministic SSR/client hydration) */}
+                        <span
+                          aria-hidden="true"
+                          className={`pointer-events-none absolute top-2 bottom-2 w-1 rounded-r-full bg-indigo-600 transition-opacity dark:bg-indigo-400 ${
+                            isCollapsed ? "-left-1" : "left-0"
+                          } ${isActive ? "opacity-100" : "opacity-0"}`}
+                        />
 
                         <Icon
                           className={`pointer-events-none flex-shrink-0 transition-transform duration-200 group-hover:scale-110 ${
