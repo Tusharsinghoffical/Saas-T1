@@ -101,14 +101,14 @@ export class SupabaseNotificationRepository implements INotificationRepository {
 
     if (targetId === "all") {
       const { error } = await (supabase.from("notifications") as any)
-        .update({ read_at: nowIso })
+        .update({ read_at: nowIso, is_read: true })
         .eq("user_id", userId)
         .is("read_at", null);
 
       if (error) throw new Error(error.message);
     } else {
       const { error } = await (supabase.from("notifications") as any)
-        .update({ read_at: nowIso })
+        .update({ read_at: nowIso, is_read: true })
         .eq("id", targetId)
         .eq("user_id", userId);
 

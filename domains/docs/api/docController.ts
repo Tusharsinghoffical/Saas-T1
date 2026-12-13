@@ -3,7 +3,7 @@ import { requireRole } from "@/shared/middleware/rbacGuard";
 import { assertOrgFeatureEnabledUseCase } from "@/domains/featureFlags";
 import { checkRateLimit } from "@/infrastructure/redis/redisClient";
 import { ForbiddenError, NotFoundError, RateLimitError, ValidationError } from "@/shared/errors/domainErrors";
-import { notifyWorkspaceUsersUseCase } from "@/domains/notifications";
+import { hasExplicitMention, notifyWorkspaceUsersUseCase } from "@/domains/notifications";
 import { docRepository } from "../repository/docRepository";
 import {
   createDocPageUseCase,
@@ -177,19 +177,37 @@ export const docController = {
     });
     const page = await docRepository.getPageById(parsed.data.pageId, context.orgId).catch(() => null);
     if (page) {
-      await notifyWorkspaceUsersUseCase({
-        orgId: context.orgId,
-        actorId: context.userId,
-        includeAdmins: true,
-        mentionText: parsed.data.body,
-        type: /@[a-zA-Z0-9._-]{2,}/.test(parsed.data.body) ? "doc.mentioned" : "doc.commented",
-        title: page.title,
-        message: `Commented on note "${page.title}"`,
-        reason: parsed.data.body.trim().slice(0, 140),
-        spaceId: page.spaceId,
-        pageId: page.id,
-        linkPath: `/docs?spaceId=${page.spaceId}&pageId=${page.id}`,
-      });
+      const snippet = parsed.data.body.trim().slice(0, 140);
+      let mentionedIds: string[] = [];
+      if (hasExplicitMention(parsed.data.body)) {
+        const res = await notifyWorkspaceUsersUseCase({
+          orgId: context.orgId,
+          actorId: context.userId,
+          mentionText: parsed.data.body,
+          type: "doc.mentioned",
+          title: page.title,
+          message: `Mentioned you on note "${page.title}"`,
+          reason: snippet,
+          spaceId: page.spaceId,
+          pageId: page.id,
+          linkPath: `/docs?spaceId=${page.spaceId}&pageId=${page.id}`,
+        });
+        mentionedIds = res.notifiedUserIds;
+      }
+      if (mentionedIds.length === 0) {
+        await notifyWorkspaceUsersUseCase({
+          orgId: context.orgId,
+          actorId: context.userId,
+          includeAllOrgMembers: true,
+          type: "doc.commented",
+          title: page.title,
+          message: `Commented on note "${page.title}"`,
+          reason: snippet,
+          spaceId: page.spaceId,
+          pageId: page.id,
+          linkPath: `/docs?spaceId=${page.spaceId}&pageId=${page.id}`,
+        });
+      }
     }
     return comment;
   },

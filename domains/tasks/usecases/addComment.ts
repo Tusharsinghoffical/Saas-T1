@@ -6,7 +6,7 @@ import {
 } from "../repository/commentRepository";
 import { ITaskRepository, taskRepository } from "../repository/taskRepository";
 import { recordActivityLogUseCase } from "@/domains/activity";
-import { notifyWorkspaceUsersUseCase } from "@/domains/notifications";
+import { hasExplicitMention, notifyWorkspaceUsersUseCase } from "@/domains/notifications";
 import { NotFoundError } from "@/shared/errors/domainErrors";
 
 export async function addCommentUseCase(
@@ -33,14 +33,10 @@ export async function addCommentUseCase(
     diff: { task_id: taskId, body: data.content },
   }).catch(() => {});
 
-  const stakeHolders = new Set<string>(task.assigneeIds || []);
-  if (task.createdBy) stakeHolders.add(task.createdBy);
   const snippet = data.content.trim().slice(0, 140);
 
-  // Notify @mentioned teammates specifically + notify non-mentioned Admins & task assignees
-  let mentionedUserIds: string[] = [];
-  const hasMention = /@[a-zA-Z0-9._-]{2,}/.test(data.content);
-  if (hasMention) {
+  // If the comment tags specific user(s) via @mention, ONLY notify those tagged user(s)
+  if (hasExplicitMention(data.content)) {
     const res = await notifyWorkspaceUsersUseCase({
       orgId: context.orgId,
       actorId: context.userId,
@@ -53,15 +49,16 @@ export async function addCommentUseCase(
       taskId,
       linkPath: `/dashboard?taskId=${taskId}`,
     });
-    mentionedUserIds = res.notifiedUserIds;
+    if (res.notifiedUserIds.length > 0) {
+      return comment;
+    }
   }
 
+  // General comment (no specific @tag): broadcast task comment update to workspace members
   await notifyWorkspaceUsersUseCase({
     orgId: context.orgId,
     actorId: context.userId,
-    recipientUserIds: Array.from(stakeHolders),
-    excludeUserIds: mentionedUserIds,
-    includeAdmins: true,
+    includeAllOrgMembers: true,
     type: "task.commented",
     title: task.title,
     message: `Commented on "${task.title}"`,

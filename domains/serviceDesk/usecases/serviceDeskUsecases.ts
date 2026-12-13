@@ -4,7 +4,7 @@ import {
   NotFoundError,
 } from "@/shared/errors/domainErrors";
 import { recordActivityLogUseCase } from "@/domains/activity";
-import { notifyWorkspaceUsersUseCase } from "@/domains/notifications";
+import { hasExplicitMention, notifyWorkspaceUsersUseCase } from "@/domains/notifications";
 import {
   canSeeInternalComment,
   computeSlaDueAt,
@@ -124,20 +124,39 @@ export async function addServiceRequestCommentUseCase(
   });
 
   if (!input.isInternal) {
-    const fromAgent = canSeeInternalComment(context.role);
-    await notifyWorkspaceUsersUseCase({
-      orgId: context.orgId,
-      actorId: context.userId,
-      recipientUserIds: fromAgent && req.requester_id ? [req.requester_id] : [],
-      includeAdmins: !fromAgent,
-      includeManagers: !fromAgent,
-      type: "service_desk.replied",
-      title: req.subject,
-      message: `New reply on Help Desk request "${req.subject}"`,
-      reason: input.body.trim().slice(0, 140),
-      requestId: req.id,
-      linkPath: `/service-desk?requestId=${req.id}`,
-    });
+    const snippet = input.body.trim().slice(0, 140);
+    let mentionedIds: string[] = [];
+    if (hasExplicitMention(input.body)) {
+      const res = await notifyWorkspaceUsersUseCase({
+        orgId: context.orgId,
+        actorId: context.userId,
+        mentionText: input.body,
+        type: "service_desk.mentioned",
+        title: req.subject,
+        message: `Mentioned you on Help Desk request "${req.subject}"`,
+        reason: snippet,
+        requestId: req.id,
+        linkPath: `/service-desk?requestId=${req.id}`,
+      });
+      mentionedIds = res.notifiedUserIds;
+    }
+
+    if (mentionedIds.length === 0) {
+      const fromAgent = canSeeInternalComment(context.role);
+      await notifyWorkspaceUsersUseCase({
+        orgId: context.orgId,
+        actorId: context.userId,
+        recipientUserIds: fromAgent && req.requester_id ? [req.requester_id] : [],
+        includeAdmins: !fromAgent,
+        includeManagers: !fromAgent,
+        type: "service_desk.replied",
+        title: req.subject,
+        message: `New reply on Help Desk request "${req.subject}"`,
+        reason: snippet,
+        requestId: req.id,
+        linkPath: `/service-desk?requestId=${req.id}`,
+      });
+    }
   }
 
   return comment;

@@ -7,7 +7,7 @@ import {
 import { ITaskRepository, taskRepository } from "../repository/taskRepository";
 import { invalidateOrgDashboardCache } from "@/infrastructure/redis/redisClient";
 import { recordActivityLogUseCase } from "@/domains/activity";
-import { notifyWorkspaceUsersUseCase } from "@/domains/notifications";
+import { hasExplicitMention, notifyWorkspaceUsersUseCase } from "@/domains/notifications";
 import {
   IProjectRepository,
   projectRepository,
@@ -153,20 +153,39 @@ export async function createTaskUseCase(
 
   await invalidateOrgDashboardCache(context.orgId, resolvedTeamId);
 
-  await notifyWorkspaceUsersUseCase({
-    orgId: context.orgId,
-    actorId: context.userId,
-    includeAdmins: true,
-    type: "task.assigned",
-    title: data.title,
-    message:
-      data.assigneeIds && data.assigneeIds.length > 0
-        ? `Created and assigned task: ${data.title}`
-        : `Created new task: ${data.title}`,
-    priority: data.priority || "medium",
-    taskId: task.id,
-    linkPath: `/dashboard?taskId=${task.id}`,
-  });
+  // Assigned users are notified directly by taskRepository.createTask.
+  // If description has @mentions, notify ONLY those tagged users.
+  let mentionedUserIds: string[] = [];
+  if (data.description && hasExplicitMention(data.description)) {
+    const res = await notifyWorkspaceUsersUseCase({
+      orgId: context.orgId,
+      actorId: context.userId,
+      mentionText: data.description,
+      excludeUserIds: data.assigneeIds || [],
+      type: "task.mentioned",
+      title: data.title,
+      message: `Mentioned you in task: ${data.title}`,
+      priority: data.priority || "medium",
+      taskId: task.id,
+      linkPath: `/dashboard?taskId=${task.id}`,
+    });
+    mentionedUserIds = res.notifiedUserIds;
+  }
+
+  // Only broadcast to everyone if this is an open/unassigned task without specific @tags
+  if ((!data.assigneeIds || data.assigneeIds.length === 0) && mentionedUserIds.length === 0) {
+    await notifyWorkspaceUsersUseCase({
+      orgId: context.orgId,
+      actorId: context.userId,
+      includeAllOrgMembers: true,
+      type: "task.updated",
+      title: data.title,
+      message: `Created new task: ${data.title}`,
+      priority: data.priority || "medium",
+      taskId: task.id,
+      linkPath: `/dashboard?taskId=${task.id}`,
+    });
+  }
 
   return task;
 }

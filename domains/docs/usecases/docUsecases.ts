@@ -5,7 +5,11 @@ import {
   ValidationError,
 } from "@/shared/errors/domainErrors";
 import { recordActivityLogUseCase } from "@/domains/activity";
-import { notifyWorkspaceUsersUseCase } from "@/domains/notifications";
+import {
+  extractMentionTokens,
+  hasExplicitMention,
+  notifyWorkspaceUsersUseCase,
+} from "@/domains/notifications";
 import {
   exportDocAsMarkdown,
   sanitizeDocHtml,
@@ -94,6 +98,37 @@ export async function createDocPageUseCase(
     entityId: page.id,
     diff: { title: page.title, spaceId: page.spaceId },
   }).catch(() => false);
+
+  let mentionedIds: string[] = [];
+  if (input.contentMarkdown && hasExplicitMention(input.contentMarkdown)) {
+    const res = await notifyWorkspaceUsersUseCase({
+      orgId: context.orgId,
+      actorId: context.userId,
+      mentionText: input.contentMarkdown,
+      type: "doc.mentioned",
+      title: page.title,
+      message: `Mentioned you in doc "${page.title}"`,
+      spaceId: page.spaceId,
+      pageId: page.id,
+      linkPath: `/docs?spaceId=${page.spaceId}&pageId=${page.id}`,
+    });
+    mentionedIds = res.notifiedUserIds;
+  }
+
+  if (mentionedIds.length === 0) {
+    await notifyWorkspaceUsersUseCase({
+      orgId: context.orgId,
+      actorId: context.userId,
+      includeAllOrgMembers: true,
+      type: "doc.updated",
+      title: page.title,
+      message: `Published new doc "${page.title}"`,
+      spaceId: page.spaceId,
+      pageId: page.id,
+      linkPath: `/docs?spaceId=${page.spaceId}&pageId=${page.id}`,
+    });
+  }
+
   return page;
 }
 
@@ -143,14 +178,37 @@ export async function updateDocPageUseCase(
     diff: { title: updated.title },
   }).catch(() => false);
 
-  if (input.contentMarkdown && /@[a-zA-Z0-9._-]{2,}/.test(input.contentMarkdown)) {
+  let newlyMentionedIds: string[] = [];
+  if (input.contentMarkdown) {
+    const prevTokens = new Set(extractMentionTokens(existing.contentMarkdown || ""));
+    const newTokens = extractMentionTokens(input.contentMarkdown).filter(
+      (t) => !prevTokens.has(t)
+    );
+    if (newTokens.length > 0) {
+      const mentionSubset = newTokens.map((t) => `@${t}`).join(" ");
+      const res = await notifyWorkspaceUsersUseCase({
+        orgId: context.orgId,
+        actorId: context.userId,
+        mentionText: `${mentionSubset} ${input.contentMarkdown}`,
+        type: "doc.mentioned",
+        title: updated.title,
+        message: `Mentioned you in doc "${updated.title}"`,
+        spaceId: updated.spaceId,
+        pageId: updated.id,
+        linkPath: `/docs?spaceId=${updated.spaceId}&pageId=${updated.id}`,
+      });
+      newlyMentionedIds = res.notifiedUserIds;
+    }
+  }
+
+  if (newlyMentionedIds.length === 0) {
     await notifyWorkspaceUsersUseCase({
       orgId: context.orgId,
       actorId: context.userId,
-      mentionText: input.contentMarkdown,
-      type: "doc.mentioned",
+      includeAllOrgMembers: true,
+      type: "doc.updated",
       title: updated.title,
-      message: `Mentioned you in doc "${updated.title}"`,
+      message: `Updated doc "${updated.title}"`,
       spaceId: updated.spaceId,
       pageId: updated.id,
       linkPath: `/docs?spaceId=${updated.spaceId}&pageId=${updated.id}`,

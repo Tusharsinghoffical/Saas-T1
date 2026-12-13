@@ -132,10 +132,12 @@ export function NotificationBell({ userId: propUserId }: { userId?: string }) {
   );
   const [filterTab, setFilterTab] = useState<"all" | "unread">("all");
   const [isLoading, setIsLoading] = useState(true);
+  const [liveToast, setLiveToast] = useState<NotificationItem | null>(null);
 
   const dropdownRef = useRef<HTMLDivElement>(null);
   const seenNotifIdsRef = useRef<Set<string>>(new Set());
   const isFirstLoadRef = useRef(true);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Initialize sound preference
   useEffect(() => {
@@ -178,29 +180,36 @@ export function NotificationBell({ userId: propUserId }: { userId?: string }) {
       .catch(() => {});
   }, [propUserId]);
 
-  const triggerAlertFeedback = useCallback(() => {
+  const triggerAlertFeedback = useCallback((toastItem?: NotificationItem | null) => {
     if (soundEnabled) {
       playNotificationSound();
     }
     setIsWiggling(true);
     setTimeout(() => setIsWiggling(false), 1200);
+    if (toastItem) {
+      setLiveToast(toastItem);
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = setTimeout(() => {
+        setLiveToast(null);
+      }, 7000);
+    }
   }, [soundEnabled]);
 
   const fetchNotifications = useCallback(async () => {
     try {
-      const res = await fetch("/api/v1/notifications");
+      const res = await fetch("/api/v1/notifications", { cache: "no-store" });
       if (!res.ok) return;
       const json = await res.json();
       if (json.success && Array.isArray(json.data)) {
         const items: NotificationItem[] = json.data;
 
         // Check if there are brand new notifications that we haven't seen yet
-        let hasNewUnread = false;
+        let newestUnread: NotificationItem | null = null;
         items.forEach((n) => {
           const isUnread = !n.read_at && !n.readAt;
           if (isUnread && !seenNotifIdsRef.current.has(n.id)) {
-            if (!isFirstLoadRef.current) {
-              hasNewUnread = true;
+            if (!isFirstLoadRef.current && !newestUnread) {
+              newestUnread = n;
             }
           }
           seenNotifIdsRef.current.add(n.id);
@@ -211,8 +220,8 @@ export function NotificationBell({ userId: propUserId }: { userId?: string }) {
         const unread = items.filter((n) => !n.read_at && !n.readAt).length;
         setUnreadCount(unread);
 
-        if (hasNewUnread) {
-          triggerAlertFeedback();
+        if (newestUnread) {
+          triggerAlertFeedback(newestUnread);
         }
       }
     } catch {
@@ -222,7 +231,7 @@ export function NotificationBell({ userId: propUserId }: { userId?: string }) {
     }
   }, [triggerAlertFeedback]);
 
-  // Real-time Subscriptions (BroadcastChannel & Supabase)
+  // Real-time Subscriptions (BroadcastChannel + Supabase Realtime per-user + Focus/Visibility Sync)
   useEffect(() => {
     fetchNotifications();
 
@@ -245,52 +254,78 @@ export function NotificationBell({ userId: propUserId }: { userId?: string }) {
       // Ignore
     }
 
-    // 2. Supabase Realtime subscription
+    // 2. Supabase Realtime subscription strictly scoped once activeUserId is known
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
     const hasSupabase =
       Boolean(supabaseUrl) && !supabaseUrl.includes("your-project-ref");
 
     let channel: any = null;
-    if (hasSupabase) {
+    if (hasSupabase && activeUserId) {
       try {
         const supabase = createClient();
-        const channelId = `realtime:notifications:${activeUserId || "global"}:${Math.random().toString(36).slice(2, 9)}`;
+        const channelId = `realtime:notifications:${activeUserId}:${Math.random().toString(36).slice(2, 9)}`;
 
-        const channelConfig = activeUserId
-          ? {
+        channel = (supabase as any)
+          .channel(channelId)
+          .on(
+            "postgres_changes",
+            {
               event: "*",
               schema: "public",
               table: "notifications",
               filter: `user_id=eq.${activeUserId}`,
-            }
-          : {
-              event: "*",
-              schema: "public",
-              table: "notifications",
-            };
-
-        channel = (supabase as any)
-          .channel(channelId)
-          .on("postgres_changes", channelConfig, (payload: any) => {
-            const newNotif = payload.new as NotificationItem;
-            if (newNotif && newNotif.id) {
-              setNotifications((prev) => [
-                newNotif,
-                ...prev.filter((x) => x.id !== newNotif.id),
-              ]);
-              if (!newNotif.read_at && !newNotif.readAt) {
-                setUnreadCount((prev) => prev + 1);
-                triggerAlertFeedback();
+            },
+            (payload: any) => {
+              const incoming = payload.new as NotificationItem | undefined;
+              if (!incoming || !incoming.id) {
+                fetchNotifications();
+                return;
               }
-            } else {
-              fetchNotifications();
+              const targetUid = incoming.user_id || incoming.userId;
+              if (targetUid && targetUid !== activeUserId) return;
+
+              const isUnread = !incoming.read_at && !incoming.readAt;
+              const isBrandNew =
+                payload.eventType === "INSERT" &&
+                isUnread &&
+                !seenNotifIdsRef.current.has(incoming.id);
+              seenNotifIdsRef.current.add(incoming.id);
+
+              setNotifications((prev) => {
+                const next = [
+                  incoming,
+                  ...prev.filter((x) => x.id !== incoming.id),
+                ];
+                setUnreadCount(
+                  next.filter((n) => !n.read_at && !n.readAt).length
+                );
+                return next;
+              });
+
+              if (isBrandNew) {
+                triggerAlertFeedback(incoming);
+              }
             }
-          })
+          )
           .subscribe();
       } catch (err) {
         console.warn("Notification realtime subscription error:", err);
       }
     }
+
+    const onVisibilityOrFocus = () => {
+      if (typeof document === "undefined" || document.visibilityState === "visible") {
+        fetchNotifications();
+      }
+    };
+    window.addEventListener("focus", onVisibilityOrFocus);
+    document.addEventListener("visibilitychange", onVisibilityOrFocus);
+
+    const fallbackInterval = setInterval(() => {
+      if (typeof document === "undefined" || document.visibilityState === "visible") {
+        fetchNotifications();
+      }
+    }, 25000);
 
     return () => {
       if (notifBc) notifBc.close();
@@ -299,6 +334,9 @@ export function NotificationBell({ userId: propUserId }: { userId?: string }) {
         const supabase = createClient();
         supabase.removeChannel(channel);
       }
+      window.removeEventListener("focus", onVisibilityOrFocus);
+      document.removeEventListener("visibilitychange", onVisibilityOrFocus);
+      clearInterval(fallbackInterval);
     };
   }, [activeUserId, fetchNotifications, triggerAlertFeedback]);
 
@@ -365,7 +403,9 @@ export function NotificationBell({ userId: propUserId }: { userId?: string }) {
       case "task.mentioned":
       case "chat.mentioned":
       case "doc.mentioned":
+      case "service_desk.mentioned":
         return <AtSign className="h-4 w-4 text-amber-600 dark:text-amber-400" />;
+      case "doc.updated":
       case "doc.commented":
         return <FileText className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />;
       case "service_desk.created":
@@ -416,13 +456,18 @@ export function NotificationBell({ userId: propUserId }: { userId?: string }) {
       case "task.mentioned":
       case "chat.mentioned":
       case "doc.mentioned":
+      case "service_desk.mentioned":
         return "Mention";
       case "chat.replied":
         return "Chat Reply";
       case "chat.dm":
         return "Direct Message";
+      case "doc.updated":
+        return "Doc Update";
       case "doc.commented":
         return "Doc Comment";
+      case "project.updated":
+        return "Project Update";
       case "service_desk.created":
       case "service_desk.updated":
       case "service_desk.replied":
@@ -781,6 +826,78 @@ export function NotificationBell({ userId: propUserId }: { userId?: string }) {
                 )}
               </>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* ── Live Real-Time Popup Toast ── */}
+      {liveToast && (
+        <div
+          onClick={() => {
+            const isUnread = !liveToast.read_at && !liveToast.readAt;
+            if (isUnread) handleMarkAsRead(liveToast.id);
+            const href = resolveNotificationHref(liveToast);
+            setLiveToast(null);
+            if (href) {
+              setIsOpen(false);
+              if (typeof window !== "undefined") {
+                window.dispatchEvent(
+                  new CustomEvent("tasq:open_deeplink", {
+                    detail: {
+                      href,
+                      taskId: liveToast.payload?.task_id || liveToast.payload?.taskId || null,
+                      channelId: liveToast.payload?.channel_id || null,
+                      messageId: liveToast.payload?.message_id || null,
+                      spaceId: liveToast.payload?.space_id || null,
+                      pageId: liveToast.payload?.page_id || null,
+                      requestId: liveToast.payload?.request_id || null,
+                    },
+                  })
+                );
+              }
+              router.push(href);
+            }
+          }}
+          className="fixed bottom-4 right-4 z-[90] flex w-[calc(100vw-2rem)] max-w-sm cursor-pointer items-start gap-3 rounded-2xl border border-indigo-200 bg-white p-3.5 shadow-2xl transition hover:border-indigo-400 dark:border-indigo-800/70 dark:bg-slate-900"
+          role="alert"
+        >
+          <div
+            className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border ${getNotificationBg(
+              liveToast.type,
+              liveToast.payload?.message
+            )}`}
+          >
+            {getNotificationIcon(liveToast.type, liveToast.payload?.message)}
+          </div>
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                {getNotificationTypeLabel(liveToast)}
+              </span>
+              <button
+                type="button"
+                aria-label="Dismiss notification"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setLiveToast(null);
+                }}
+                className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <p className="text-xs font-bold text-slate-900 dark:text-white line-clamp-2">
+              {liveToast.payload?.message || "New notification"}
+            </p>
+            {(liveToast.payload?.reason || liveToast.payload?.actor_name) && (
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                {liveToast.payload?.actor_name ? `${liveToast.payload.actor_name}: ` : ""}
+                {liveToast.payload?.reason || ""}
+              </p>
+            )}
+            <p className="pt-0.5 text-[10px] font-semibold text-indigo-600 dark:text-indigo-400">
+              Click to open &rarr;
+            </p>
           </div>
         </div>
       )}

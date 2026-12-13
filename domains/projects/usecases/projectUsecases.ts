@@ -5,6 +5,7 @@ import {
   ValidationError,
 } from "@/shared/errors/domainErrors";
 import { recordActivityLogUseCase } from "@/domains/activity";
+import { notifyWorkspaceUsersUseCase } from "@/domains/notifications";
 import { redisDel } from "@/infrastructure/redis/redisClient";
 import {
   Project,
@@ -225,6 +226,16 @@ export async function updateProjectUseCase(
     entity: "projects",
     entityId: projectId,
     diff: updates,
+  });
+
+  await notifyWorkspaceUsersUseCase({
+    orgId: context.orgId,
+    actorId: context.userId,
+    includeAllOrgMembers: true,
+    type: "project.updated",
+    title: updated.name,
+    message: `Updated project "${updated.name}"`,
+    linkPath: `/projects/${projectId}`,
   });
 
   return { project: updated, changed: true };

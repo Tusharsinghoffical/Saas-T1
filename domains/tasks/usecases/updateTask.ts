@@ -9,7 +9,7 @@ import {
 import { ITaskRepository, taskRepository } from "../repository/taskRepository";
 import { invalidateOrgDashboardCache } from "@/infrastructure/redis/redisClient";
 import { recordActivityLogUseCase } from "@/domains/activity";
-import { notifyWorkspaceUsersUseCase } from "@/domains/notifications";
+import { hasExplicitMention, notifyWorkspaceUsersUseCase } from "@/domains/notifications";
 import {
   ForbiddenError,
   NotFoundError,
@@ -212,32 +212,69 @@ export async function updateTaskUseCase(
   // 5. Invalidate Dashboard Cache
   await invalidateOrgDashboardCache(context.orgId, updates.teamId);
 
-  // 6. Notify Admins, assignees, and creator of the update (non-blocking)
-  const recipientIds = new Set<string>(updatedTask.assigneeIds || []);
-  if (existingTask?.createdBy) recipientIds.add(existingTask.createdBy);
-  for (const id of existingTask?.assigneeIds || []) recipientIds.add(id);
+  // 6. Notify @mentioned users specifically, assigned users on pure reassignment, or all org members on general updates
+  let mentionedIds: string[] = [];
+  if (updates.description && hasExplicitMention(updates.description)) {
+    const res = await notifyWorkspaceUsersUseCase({
+      orgId: context.orgId,
+      actorId: context.userId,
+      mentionText: updates.description,
+      type: "task.mentioned",
+      title: updatedTask.title,
+      message: `Mentioned you in task "${updatedTask.title}"`,
+      priority: updatedTask.priority || "medium",
+      taskId,
+      linkPath: `/dashboard?taskId=${taskId}`,
+    });
+    mentionedIds = res.notifiedUserIds;
+  }
 
   const statusChanged =
     updates.status !== undefined &&
     existingTask &&
     updates.status !== existingTask.status;
 
-  await notifyWorkspaceUsersUseCase({
-    orgId: context.orgId,
-    actorId: context.userId,
-    recipientUserIds: Array.from(recipientIds),
-    includeAdmins: true,
-    type: "task.updated",
-    title: updatedTask.title,
-    message: statusChanged
-      ? `Updated status to "${updates.status!.replace("_", " ")}"`
-      : updates.assigneeIds
-        ? "Updated task assignment and details"
-        : "Updated task details",
-    priority: updatedTask.priority || "medium",
-    taskId,
-    linkPath: `/dashboard?taskId=${taskId}`,
-  });
+  const hasContentOrStatusUpdate =
+    statusChanged ||
+    updates.title !== undefined ||
+    updates.description !== undefined ||
+    updates.priority !== undefined ||
+    updates.dueDate !== undefined ||
+    updates.teamId !== undefined;
+
+  if (!hasContentOrStatusUpdate && updates.assigneeIds && updates.assigneeIds.length > 0) {
+    // Only assignee(s) changed -> notify ONLY the assigned user(s)
+    await notifyWorkspaceUsersUseCase({
+      orgId: context.orgId,
+      actorId: context.userId,
+      recipientUserIds: updates.assigneeIds,
+      excludeUserIds: mentionedIds,
+      type: "task.assigned",
+      title: updatedTask.title,
+      message: `Assigned you to task "${updatedTask.title}"`,
+      priority: updatedTask.priority || "medium",
+      taskId,
+      linkPath: `/dashboard?taskId=${taskId}`,
+    });
+  } else if (hasContentOrStatusUpdate) {
+    // Task was updated -> notify all workspace members so everyone can click and view the update
+    await notifyWorkspaceUsersUseCase({
+      orgId: context.orgId,
+      actorId: context.userId,
+      includeAllOrgMembers: true,
+      excludeUserIds: mentionedIds,
+      type: "task.updated",
+      title: updatedTask.title,
+      message: statusChanged
+        ? `Updated status to "${updates.status!.replace("_", " ")}"`
+        : updates.assigneeIds
+          ? "Updated task assignment and details"
+          : "Updated task details",
+      priority: updatedTask.priority || "medium",
+      taskId,
+      linkPath: `/dashboard?taskId=${taskId}`,
+    });
+  }
 
   return updatedTask;
 }

@@ -26,6 +26,11 @@ function getSafeAdmin() {
   }
 }
 
+export function hasExplicitMention(text?: string | null): boolean {
+  if (!text) return false;
+  return /(?:^|\s)@[a-zA-Z0-9._-]{2,}/.test(text);
+}
+
 export function extractMentionTokens(text: string): string[] {
   const matches = new Set<string>();
   const re = /(?:^|\s)@([a-zA-Z0-9._-]{2,64})/g;
@@ -36,6 +41,10 @@ export function extractMentionTokens(text: string): string[] {
   return Array.from(matches);
 }
 
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 export interface NotifyWorkspaceInput {
   orgId: string;
   actorId: string;
@@ -44,6 +53,7 @@ export interface NotifyWorkspaceInput {
   excludeUserIds?: string[];
   includeAdmins?: boolean;
   includeManagers?: boolean;
+  includeAllOrgMembers?: boolean;
   excludeActor?: boolean;
   mentionText?: string | null;
   channelMemberIds?: string[];
@@ -127,6 +137,12 @@ export async function notifyWorkspaceUsersUseCase(
       }
     }
 
+    if (input.includeAllOrgMembers) {
+      for (const p of activeProfiles) {
+        if (p.role !== "guest") targetIds.add(p.id);
+      }
+    }
+
     if (input.includeAdmins) {
       for (const p of activeProfiles) {
         if (p.role === "admin") targetIds.add(p.id);
@@ -139,53 +155,73 @@ export async function notifyWorkspaceUsersUseCase(
       }
     }
 
-    // Match @mentions against full name, first name, or email prefix
-    const tokens = input.mentionText
-      ? extractMentionTokens(input.mentionText)
-      : [];
-    if (tokens.length > 0) {
+    // Match @mentions against exact @Full Name first, then compact/dotted/first name or email prefix
+    const mentionSource = input.mentionText || "";
+    const tokens = mentionSource ? extractMentionTokens(mentionSource) : [];
+    if (tokens.length > 0 || (mentionSource && /@[a-zA-Z0-9]/.test(mentionSource))) {
+      let strippedMentionText = mentionSource;
+
+      // 1) Exact multi-word or exact full-name phrase match (e.g. "@Tushar Singh")
+      for (const p of activeProfiles) {
+        const rawName = (p.full_name || "").trim();
+        if (rawName.length >= 2) {
+          const phraseRe = new RegExp(
+            `(?:^|\\s)@${escapeRegExp(rawName)}(?=$|\\s|[.,!?;:)])`,
+            "gi"
+          );
+          if (phraseRe.test(strippedMentionText)) {
+            targetIds.add(p.id);
+            strippedMentionText = strippedMentionText.replace(phraseRe, " ");
+          }
+        }
+      }
+
+      const remainingTokens = extractMentionTokens(strippedMentionText);
+
       if (
-        tokens.includes("everyone") ||
-        tokens.includes("all") ||
-        tokens.includes("channel") ||
-        tokens.includes("team")
+        remainingTokens.includes("everyone") ||
+        remainingTokens.includes("all") ||
+        remainingTokens.includes("channel") ||
+        remainingTokens.includes("team")
       ) {
         const pool =
           resolvedChannelMembers.length > 0
             ? resolvedChannelMembers
-            : activeProfiles.map((p) => p.id);
+            : activeProfiles.filter((p) => p.role !== "guest").map((p) => p.id);
         for (const uid of pool) {
           if (isUuid(uid)) targetIds.add(uid);
         }
       }
 
-      // Optional auth email lookup for @emailprefix matching
-      let authEmailById: Record<string, string> = {};
-      try {
-        const { data: usersRes } = await admin.auth.admin.listUsers({
-          perPage: 200,
-        });
-        for (const u of usersRes?.users || []) {
-          if (u.id && u.email) authEmailById[u.id] = u.email.toLowerCase();
-        }
-      } catch {}
+      if (remainingTokens.length > 0) {
+        // Optional auth email lookup for @emailprefix matching
+        let authEmailById: Record<string, string> = {};
+        try {
+          const { data: usersRes } = await admin.auth.admin.listUsers({
+            perPage: 200,
+          });
+          for (const u of usersRes?.users || []) {
+            if (u.id && u.email) authEmailById[u.id] = u.email.toLowerCase();
+          }
+        } catch {}
 
-      for (const p of activeProfiles) {
-        const rawName = (p.full_name || "").trim().toLowerCase();
-        const compactName = rawName.replace(/\s+/g, "");
-        const dottedName = rawName.replace(/\s+/g, ".");
-        const firstName = rawName.split(/\s+/)[0] || "";
-        const emailPrefix = (authEmailById[p.id] || "").split("@")[0] || "";
+        for (const p of activeProfiles) {
+          const rawName = (p.full_name || "").trim().toLowerCase();
+          const compactName = rawName.replace(/\s+/g, "");
+          const dottedName = rawName.replace(/\s+/g, ".");
+          const firstName = rawName.split(/\s+/)[0] || "";
+          const emailPrefix = (authEmailById[p.id] || "").split("@")[0] || "";
 
-        for (const tok of tokens) {
-          if (
-            (compactName && compactName === tok) ||
-            (dottedName && dottedName === tok) ||
-            (firstName && firstName.length >= 2 && firstName === tok) ||
-            (emailPrefix && emailPrefix === tok) ||
-            (compactName && tok.length >= 3 && compactName.startsWith(tok))
-          ) {
-            targetIds.add(p.id);
+          for (const tok of remainingTokens) {
+            if (
+              (compactName && compactName === tok) ||
+              (dottedName && dottedName === tok) ||
+              (firstName && firstName.length >= 2 && firstName === tok) ||
+              (emailPrefix && emailPrefix === tok) ||
+              (compactName && tok.length >= 3 && compactName.startsWith(tok))
+            ) {
+              targetIds.add(p.id);
+            }
           }
         }
       }
@@ -219,14 +255,25 @@ export async function notifyWorkspaceUsersUseCase(
     if (input.spaceId) payload.space_id = input.spaceId;
     if (input.requestId) payload.request_id = input.requestId;
 
-    // Deduplicate recent identical notification within 5s (prevents trigger/repo doubles)
+    // Deduplicate identical notification (same type + entity/message) within 5s
     const fiveSecAgo = new Date(Date.now() - 5000).toISOString();
     const { data: recentSame } = await (admin.from("notifications") as any)
-      .select("user_id")
+      .select("user_id, payload")
       .in("user_id", recipients)
       .eq("type", input.type)
       .gte("created_at", fiveSecAgo);
-    const alreadyNotified = new Set((recentSame || []).map((r: any) => r.user_id));
+    const alreadyNotified = new Set(
+      (recentSame || [])
+        .filter((r: any) => {
+          const p = r?.payload || {};
+          if (input.messageId && p.message_id) return p.message_id === input.messageId;
+          if (input.taskId && p.task_id) return p.task_id === input.taskId && p.message === input.message;
+          if (input.pageId && p.page_id) return p.page_id === input.pageId && p.message === input.message;
+          if (input.requestId && p.request_id) return p.request_id === input.requestId && p.message === input.message;
+          return p.message === input.message;
+        })
+        .map((r: any) => r.user_id)
+    );
     const finalRecipients = recipients.filter((uid) => !alreadyNotified.has(uid));
     if (finalRecipients.length === 0) {
       return { notifiedUserIds: [] };

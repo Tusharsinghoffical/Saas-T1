@@ -111,8 +111,8 @@ export async function reassignTaskUseCase(
     orgId: context.orgId,
     actorId: context.userId,
     recipientUserIds: notifyIds,
-    includeAdmins: true,
-    type: "task.assigned",
+    includeAllOrgMembers: !data.assigneeId,
+    type: data.assigneeId ? "task.assigned" : "task.updated",
     title: result.task.title,
     message: data.assigneeId
       ? `Reallocated task "${result.task.title}"`

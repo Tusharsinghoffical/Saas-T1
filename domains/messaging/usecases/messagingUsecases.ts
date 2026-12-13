@@ -163,33 +163,35 @@ export async function sendMessageUseCase(
     diff: { channelId: input.channelId, mentionsCount: mentions.length },
   }).catch(() => {});
 
-  const deepLink = `/chat?channelId=${input.channelId}&messageId=${msg.id}`;
+  const deepLink = `/chat?channelId=${input.channelId}&messageId=${input.parentMessageId || msg.id}`;
   const snippet = cleanBody.slice(0, 140);
 
+  let mentionedIds: string[] = [];
   if (mentions.length > 0) {
-    await notifyWorkspaceUsersUseCase({
+    const res = await notifyWorkspaceUsersUseCase({
       orgId: context.orgId,
       actorId: context.userId,
       mentionText: cleanBody,
       channelId: input.channelId,
-      messageId: msg.id,
+      messageId: input.parentMessageId || msg.id,
       type: "chat.mentioned",
       title: `#${channel.name}`,
       message: `Mentioned you in #${channel.name}`,
       reason: snippet,
       linkPath: deepLink,
     });
+    mentionedIds = res.notifiedUserIds;
   }
 
   if (input.parentMessageId) {
     const parent = await repo.getMessageById(input.parentMessageId, context.orgId).catch(() => null);
-    if (parent?.senderId) {
+    if (parent?.senderId && !mentionedIds.includes(parent.senderId)) {
       await notifyWorkspaceUsersUseCase({
         orgId: context.orgId,
         actorId: context.userId,
         recipientUserIds: [parent.senderId],
         channelId: input.channelId,
-        messageId: msg.id,
+        messageId: input.parentMessageId || msg.id,
         type: "chat.replied",
         title: `#${channel.name}`,
         message: `Replied to your message in #${channel.name}`,
@@ -202,6 +204,7 @@ export async function sendMessageUseCase(
       orgId: context.orgId,
       actorId: context.userId,
       notifyChannelMembers: true,
+      excludeUserIds: mentionedIds,
       channelId: input.channelId,
       messageId: msg.id,
       type: "chat.dm",
