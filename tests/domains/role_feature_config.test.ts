@@ -50,13 +50,13 @@ describe("Role & Position Feature Config", () => {
     }
   });
 
-  it("gives admin full company, security, activity, and settings features", () => {
+  it("gives admin full company, activity, and settings features without Security & Access", () => {
     const items = flattenItems("admin", "Administrator");
     const names = items.map((item) => item.name);
 
     expect(items.every((item) => item.href.startsWith("/admin/"))).toBe(true);
     expect(names).toContain("Home");
-    expect(names).toContain("Security & Access");
+    expect(names).not.toContain("Security & Access");
     expect(names).toContain("Activity History");
     expect(names).toContain("Settings");
     expect(names).toContain("People & Access");

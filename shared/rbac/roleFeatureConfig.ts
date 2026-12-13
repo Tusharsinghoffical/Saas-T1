@@ -182,7 +182,6 @@ export function getRoleNavigation(
           title: "People & Safety",
           items: [
             { id: "team", name: "People & Access", href: `${base}/team`, icon: "team" },
-            { id: "security", name: "Security & Access", href: `${base}/security`, icon: "security" },
             { id: "activity", name: "Activity History", href: `${base}/activity`, icon: "activity" },
           ],
         },
