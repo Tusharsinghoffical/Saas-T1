@@ -19,13 +19,13 @@ _Assign with absolute clarity, track live execution in real time, and eliminate 
 <br/>
 
 [![Version](https://img.shields.io/badge/⚡_VERSION-3.0.0_Slack_%26_Atlassian_Parity-6366F1?style=for-the-badge)](https://saas-t1.tasqoneworkos.workers.dev)
-[![Next.js](https://img.shields.io/badge/Next.js-15.5.25-000000?style=for-the-badge&logo=next.js&logoColor=white)](https://nextjs.org/)
+[![Next.js](https://img.shields.io/badge/Next.js-15.5.29-000000?style=for-the-badge&logo=next.js&logoColor=white)](https://nextjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.6-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Supabase](https://img.shields.io/badge/Supabase-Postgres_RLS-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white)](https://supabase.com/)
 [![Cloudflare](https://img.shields.io/badge/Cloudflare-Turnstile_%26_R2-F38020?style=for-the-badge&logo=cloudflare&logoColor=white)](https://cloudflare.com/)
 [![Groq AI](https://img.shields.io/badge/Groq_AI-Llama_3.3_70B-F55036?style=for-the-badge)](https://groq.com/)
 [![Redis](https://img.shields.io/badge/Upstash_Redis-Multi--Layer_Cache-DC382D?style=for-the-badge&logo=redis&logoColor=white)](https://upstash.com/)
-[![Tests](https://img.shields.io/badge/Tests-153_Passed-22C55E?style=for-the-badge&logo=vitest&logoColor=white)](./tests)
+[![Tests](https://img.shields.io/badge/Tests-186_Passed-22C55E?style=for-the-badge&logo=vitest&logoColor=white)](./tests)
 [![License](https://img.shields.io/badge/License-MIT-22C55E?style=for-the-badge)](./LICENSE)
 
 <br/>
@@ -48,7 +48,7 @@ _Assign with absolute clarity, track live execution in real time, and eliminate 
 │  Quick Navigation:                                                                     │
 │  [Overview](#-overview)  •  [v3.0.0 Parity](#-whats-new-in-v300)  •  [Architecture](#-architecture--data-flow)  │
 │  [Features](#-core-capabilities)  •  [RBAC Portals](#-role-based-access-portals)  •  [Cloudflare & Supabase](#-cloudflare--supabase-reconfiguration-guide) │
-│  [Quick Start](#-quick-start)  •  [Security](#-enterprise-security--compliance)  •  [Rollback Procedure](./docs/DEPLOY-ROLLBACK.md)  │
+│  [Quick Start](#-quick-start)  •  [Full App Docs](./docs/APPLICATION-DOCUMENTATION.md)  •  [Rollback Procedure](./docs/DEPLOY-ROLLBACK.md)  │
 └────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
