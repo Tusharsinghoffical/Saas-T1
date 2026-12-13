@@ -42,7 +42,7 @@ import {
 import { TaskDetail } from "@/components/tasks/TaskDetail";
 import { type KanbanTaskItem } from "@/components/tasks/TaskCard";
 import { captureEvent } from "@/lib/analytics/posthog";
-import { createClient } from "@/infrastructure/supabase/supabaseClient";
+import { subscribeRealtimeChannel } from "@/infrastructure/supabase/supabaseClient";
 import { fetchWithSession } from "@/lib/http/authFetch";
 import {
   useAutoRefresh,
@@ -608,10 +608,8 @@ export default function EmployeeDashboardPage() {
     if (!url || url.includes("your-project-ref")) {
       setIsConnected(true);
     } else {
-      let channel: any = null;
-      try {
-        const sb = createClient();
-        channel = sb
+      return subscribeRealtimeChannel((sb) =>
+        sb
           .channel(`rt:emp:${Math.random().toString(36).slice(2, 8)}`)
           .on(
             "postgres_changes",
@@ -620,13 +618,8 @@ export default function EmployeeDashboardPage() {
               fetchMyTasks(true);
             }
           )
-          .subscribe((s: any) => setIsConnected(s === "SUBSCRIBED"));
-      } catch {
-        // silent
-      }
-      return () => {
-        if (channel) createClient().removeChannel(channel);
-      };
+          .subscribe((s: any) => setIsConnected(s === "SUBSCRIBED"))
+      );
     }
   }, [fetchMyTasks]);
 

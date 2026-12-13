@@ -31,7 +31,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/modal";
 import { BulkAddMembersModal } from "@/components/team/BulkAddMembersModal";
-import { createClient } from "@/infrastructure/supabase/supabaseClient";
+import { subscribeRealtimeChannel } from "@/infrastructure/supabase/supabaseClient";
 import {
   useAutoRefresh,
   AutoRefreshBadge,
@@ -190,11 +190,9 @@ export default function AdminTeamPage() {
       return;
     }
 
-    let channel: any = null;
-    try {
-      const supabase = createClient();
+    const unsubscribe = subscribeRealtimeChannel((supabase) => {
       const channelId = `realtime:team_profiles:${Math.random().toString(36).slice(2, 9)}`;
-      channel = supabase
+      return supabase
         .channel(channelId)
         .on(
           "postgres_changes",
@@ -210,9 +208,7 @@ export default function AdminTeamPage() {
         .subscribe((status) => {
           setIsConnected(status === "SUBSCRIBED");
         });
-    } catch (e) {
-      console.warn("Realtime profiles connection error:", e);
-    }
+    });
 
     // Cross-tab broadcast listener for profile/position updates
     let profileBc: BroadcastChannel | null = null;
@@ -227,10 +223,7 @@ export default function AdminTeamPage() {
 
     return () => {
       if (profileBc) profileBc.close();
-      if (channel) {
-        const supabase = createClient();
-        supabase.removeChannel(channel);
-      }
+      unsubscribe();
     };
   }, [fetchMembers]);
 

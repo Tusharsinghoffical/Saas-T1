@@ -17,7 +17,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { fetchWithSession } from "@/lib/http/authFetch";
-import { createClient } from "@/infrastructure/supabase/supabaseClient";
+import { createClient, subscribeRealtimeChannel } from "@/infrastructure/supabase/supabaseClient";
 
 interface Huddle {
   id: string;
@@ -343,24 +343,25 @@ export function HuddlesClipsPanel({
       };
     }
 
-    const supabase = createClient();
-    const realtimeChannel = supabase
-      .channel(`media-sync-${currentOrgId || "global"}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "huddles" },
-        () => {
-          loadData();
-        }
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "ephemeral_media" },
-        () => {
-          loadData();
-        }
-      )
-      .subscribe();
+    const unsubscribe = subscribeRealtimeChannel((supabase) =>
+      supabase
+        .channel(`media-sync-${currentOrgId || "global"}`)
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "huddles" },
+          () => {
+            loadData();
+          }
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "ephemeral_media" },
+          () => {
+            loadData();
+          }
+        )
+        .subscribe()
+    );
 
     const pollId = setInterval(() => {
       if (
@@ -375,7 +376,7 @@ export function HuddlesClipsPanel({
     return () => {
       clearInterval(pollId);
       if (bc) bc.close();
-      supabase.removeChannel(realtimeChannel);
+      unsubscribe();
     };
   }, [currentOrgId, isRecording, loadData]);
 

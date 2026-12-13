@@ -18,7 +18,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { fetchWithSession } from "@/lib/http/authFetch";
-import { createClient } from "@/infrastructure/supabase/supabaseClient";
+import { subscribeRealtimeChannel } from "@/infrastructure/supabase/supabaseClient";
 import type {
   IssueType,
   ProjectDetailBundle,
@@ -136,23 +136,21 @@ export function ProjectWorkspace({
   }, [loadAll]);
 
   useEffect(() => {
-    const supabase = createClient();
-    const channel = supabase
-      .channel(`project-sync-${projectId}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "tasks" },
-        () => loadAll()
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "sprints" },
-        () => loadAll()
-      )
-      .subscribe();
-    return () => {
-      supabase.removeChannel(channel);
-    };
+    return subscribeRealtimeChannel((supabase) =>
+      supabase
+        .channel(`project-sync-${projectId}`)
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "tasks" },
+          () => loadAll()
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "sprints" },
+          () => loadAll()
+        )
+        .subscribe()
+    );
   }, [projectId, loadAll]);
 
   const handleInlineUpdate = async (taskId: string, patch: Record<string, unknown>) => {

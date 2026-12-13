@@ -19,7 +19,7 @@ import {
   LifeBuoy,
   ArrowRight,
 } from "lucide-react";
-import { createClient } from "@/infrastructure/supabase/supabaseClient";
+import { subscribeRealtimeChannel } from "@/infrastructure/supabase/supabaseClient";
 import { captureEvent } from "@/lib/analytics/posthog";
 import { NotificationSkeleton } from "@/components/ui/skeleton";
 
@@ -255,63 +255,54 @@ export function NotificationBell({ userId: propUserId }: { userId?: string }) {
     }
 
     // 2. Supabase Realtime subscription strictly scoped once activeUserId is known
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
-    const hasSupabase =
-      Boolean(supabaseUrl) && !supabaseUrl.includes("your-project-ref");
+    const unsubscribeRealtime = activeUserId
+      ? subscribeRealtimeChannel((supabase) => {
+          const channelId = `realtime:notifications:${activeUserId}:${Math.random().toString(36).slice(2, 9)}`;
+          return (supabase as any)
+            .channel(channelId)
+            .on(
+              "postgres_changes",
+              {
+                event: "*",
+                schema: "public",
+                table: "notifications",
+                filter: `user_id=eq.${activeUserId}`,
+              },
+              (payload: any) => {
+                const incoming = payload.new as NotificationItem | undefined;
+                if (!incoming || !incoming.id) {
+                  fetchNotifications();
+                  return;
+                }
+                const targetUid = incoming.user_id || incoming.userId;
+                if (targetUid && targetUid !== activeUserId) return;
 
-    let channel: any = null;
-    if (hasSupabase && activeUserId) {
-      try {
-        const supabase = createClient();
-        const channelId = `realtime:notifications:${activeUserId}:${Math.random().toString(36).slice(2, 9)}`;
+                const isUnread = !incoming.read_at && !incoming.readAt;
+                const isBrandNew =
+                  payload.eventType === "INSERT" &&
+                  isUnread &&
+                  !seenNotifIdsRef.current.has(incoming.id);
+                seenNotifIdsRef.current.add(incoming.id);
 
-        channel = (supabase as any)
-          .channel(channelId)
-          .on(
-            "postgres_changes",
-            {
-              event: "*",
-              schema: "public",
-              table: "notifications",
-              filter: `user_id=eq.${activeUserId}`,
-            },
-            (payload: any) => {
-              const incoming = payload.new as NotificationItem | undefined;
-              if (!incoming || !incoming.id) {
-                fetchNotifications();
-                return;
+                setNotifications((prev) => {
+                  const next = [
+                    incoming,
+                    ...prev.filter((x) => x.id !== incoming.id),
+                  ];
+                  setUnreadCount(
+                    next.filter((n) => !n.read_at && !n.readAt).length
+                  );
+                  return next;
+                });
+
+                if (isBrandNew) {
+                  triggerAlertFeedback(incoming);
+                }
               }
-              const targetUid = incoming.user_id || incoming.userId;
-              if (targetUid && targetUid !== activeUserId) return;
-
-              const isUnread = !incoming.read_at && !incoming.readAt;
-              const isBrandNew =
-                payload.eventType === "INSERT" &&
-                isUnread &&
-                !seenNotifIdsRef.current.has(incoming.id);
-              seenNotifIdsRef.current.add(incoming.id);
-
-              setNotifications((prev) => {
-                const next = [
-                  incoming,
-                  ...prev.filter((x) => x.id !== incoming.id),
-                ];
-                setUnreadCount(
-                  next.filter((n) => !n.read_at && !n.readAt).length
-                );
-                return next;
-              });
-
-              if (isBrandNew) {
-                triggerAlertFeedback(incoming);
-              }
-            }
-          )
-          .subscribe();
-      } catch (err) {
-        console.warn("Notification realtime subscription error:", err);
-      }
-    }
+            )
+            .subscribe();
+        })
+      : () => {};
 
     const onVisibilityOrFocus = () => {
       if (typeof document === "undefined" || document.visibilityState === "visible") {
@@ -330,10 +321,7 @@ export function NotificationBell({ userId: propUserId }: { userId?: string }) {
     return () => {
       if (notifBc) notifBc.close();
       if (activityBc) activityBc.close();
-      if (channel) {
-        const supabase = createClient();
-        supabase.removeChannel(channel);
-      }
+      unsubscribeRealtime();
       window.removeEventListener("focus", onVisibilityOrFocus);
       document.removeEventListener("visibilitychange", onVisibilityOrFocus);
       clearInterval(fallbackInterval);

@@ -18,7 +18,7 @@ export default function AuthLayout({
       {/* Top Header / Logo */}
       <div className="relative z-10 text-center sm:mx-auto sm:w-full sm:max-w-md">
         <div className="mb-3 flex justify-center">
-          <Logo size="lg" href="/" />
+          <Logo size="lg" href="/" priority />
         </div>
       </div>
 

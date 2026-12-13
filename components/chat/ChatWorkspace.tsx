@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fetchWithSession } from "@/lib/http/authFetch";
-import { createClient } from "@/infrastructure/supabase/supabaseClient";
+import { subscribeRealtimeChannel } from "@/infrastructure/supabase/supabaseClient";
 import {
   AtSign,
   Bookmark,
@@ -199,34 +199,36 @@ export function ChatWorkspace({ role }: ChatWorkspaceProps) {
   // Live Realtime Messages, Reactions & Typing Indicator
   useEffect(() => {
     if (!activeChannelId) return;
-    const supabase = createClient();
-    const rt = supabase
-      .channel(`chat-room-${activeChannelId}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "messages" },
-        () => loadMessages()
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "message_reactions" },
-        () => loadMessages()
-      )
-      .on("broadcast", { event: "typing" }, (payload: any) => {
-        const who = payload?.payload?.name;
-        const uid = payload?.payload?.userId;
-        if (!who || uid === myUserId) return;
-        setTypingUsers((prev) => (prev.includes(who) ? prev : [...prev, who]));
-        setTimeout(() => {
-          setTypingUsers((prev) => prev.filter((x) => x !== who));
-        }, 2500);
-      })
-      .subscribe((status: string) => setLiveConnected(status === "SUBSCRIBED"));
+    const unsubscribe = subscribeRealtimeChannel((supabase) => {
+      const rt = supabase
+        .channel(`chat-room-${activeChannelId}`)
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "messages" },
+          () => loadMessages()
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "message_reactions" },
+          () => loadMessages()
+        )
+        .on("broadcast", { event: "typing" }, (payload: any) => {
+          const who = payload?.payload?.name;
+          const uid = payload?.payload?.userId;
+          if (!who || uid === myUserId) return;
+          setTypingUsers((prev) => (prev.includes(who) ? prev : [...prev, who]));
+          setTimeout(() => {
+            setTypingUsers((prev) => prev.filter((x) => x !== who));
+          }, 2500);
+        })
+        .subscribe((status: string) => setLiveConnected(status === "SUBSCRIBED"));
+      broadcastTypingRef.current = rt;
+      return rt;
+    });
 
-    broadcastTypingRef.current = rt;
     return () => {
       broadcastTypingRef.current = null;
-      supabase.removeChannel(rt);
+      unsubscribe();
     };
   }, [activeChannelId, myUserId, loadMessages]);
 

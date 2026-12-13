@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FeatureDisabledCard } from "@/components/ui/FeatureDisabledCard";
 import { fetchWithSession } from "@/lib/http/authFetch";
-import { createClient } from "@/infrastructure/supabase/supabaseClient";
+import { subscribeRealtimeChannel } from "@/infrastructure/supabase/supabaseClient";
 import {
   AtSign,
   BookOpen,
@@ -346,19 +346,17 @@ export function DocsWorkspace({ role }: { role: "admin" | "manager" | "employee"
 
   // Live sync across team
   useEffect(() => {
-    const supabase = createClient();
-    const ch = supabase
-      .channel("docs-live-sync")
-      .on("postgres_changes", { event: "*", schema: "public", table: "doc_pages" }, () => {
-        if (selectedSpaceId) loadPages(selectedSpaceId);
-      })
-      .on("postgres_changes", { event: "*", schema: "public", table: "doc_comments" }, () => {
-        if (selectedPageId) loadPageDetails(selectedPageId);
-      })
-      .subscribe();
-    return () => {
-      supabase.removeChannel(ch);
-    };
+    return subscribeRealtimeChannel((supabase) =>
+      supabase
+        .channel("docs-live-sync")
+        .on("postgres_changes", { event: "*", schema: "public", table: "doc_pages" }, () => {
+          if (selectedSpaceId) loadPages(selectedSpaceId);
+        })
+        .on("postgres_changes", { event: "*", schema: "public", table: "doc_comments" }, () => {
+          if (selectedPageId) loadPageDetails(selectedPageId);
+        })
+        .subscribe()
+    );
   }, [selectedSpaceId, selectedPageId, loadPages, loadPageDetails]);
 
   const handleCreateSpace = async (e: React.FormEvent) => {

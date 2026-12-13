@@ -214,6 +214,7 @@ export function DashboardSidebar({
                   collapsed
                   size="md"
                   href={homeHref}
+                  priority
                   className="transition-transform duration-200 hover:scale-110"
                 />
               </div>
@@ -222,6 +223,7 @@ export function DashboardSidebar({
                 <Logo
                   size="sm"
                   href={homeHref}
+                  priority
                   className="transition-transform duration-200 hover:scale-[1.02]"
                 />
               </div>

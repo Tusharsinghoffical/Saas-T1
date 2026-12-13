@@ -16,7 +16,7 @@ import {
 import { SupportedLocale, t } from "@/shared/i18n/translations";
 import { FeatureDisabledCard } from "@/components/ui/FeatureDisabledCard";
 import { fetchWithSession } from "@/lib/http/authFetch";
-import { createClient } from "@/infrastructure/supabase/supabaseClient";
+import { subscribeRealtimeChannel } from "@/infrastructure/supabase/supabaseClient";
 
 interface QueueItem {
   id: string;
@@ -178,23 +178,21 @@ export function ServiceDeskWorkspace({ role }: { role: "admin" | "manager" | "em
 
   // Live Sync on requests & replies
   useEffect(() => {
-    const supabase = createClient();
-    const ch = supabase
-      .channel("help-desk-sync")
-      .on("postgres_changes", { event: "*", schema: "public", table: "service_requests" }, () => {
-        loadAll();
-      })
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "service_request_comments" },
-        () => {
-          if (selectedReqId) loadComments(selectedReqId);
-        }
-      )
-      .subscribe();
-    return () => {
-      supabase.removeChannel(ch);
-    };
+    return subscribeRealtimeChannel((supabase) =>
+      supabase
+        .channel("help-desk-sync")
+        .on("postgres_changes", { event: "*", schema: "public", table: "service_requests" }, () => {
+          loadAll();
+        })
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "service_request_comments" },
+          () => {
+            if (selectedReqId) loadComments(selectedReqId);
+          }
+        )
+        .subscribe()
+    );
   }, [loadAll, loadComments, selectedReqId]);
 
   const handleCreateQueue = async (e: React.FormEvent) => {

@@ -30,7 +30,7 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/modal";
-import { createClient } from "@/infrastructure/supabase/supabaseClient";
+import { subscribeRealtimeChannel } from "@/infrastructure/supabase/supabaseClient";
 import {
   useAutoRefresh,
   AutoRefreshBadge,
@@ -164,12 +164,11 @@ export default function ActivityLogPage() {
     const hasSupabase =
       Boolean(supabaseUrl) && !supabaseUrl.includes("your-project-ref");
 
-    let channel: any = null;
+    let unsubscribeRealtime: () => void = () => {};
     if (hasSupabase) {
-      try {
-        const supabase = createClient();
+      unsubscribeRealtime = subscribeRealtimeChannel((supabase) => {
         const channelId = `realtime:activity_feed:${Math.random().toString(36).slice(2, 8)}`;
-        channel = supabase
+        return supabase
           .channel(channelId)
           .on(
             "postgres_changes",
@@ -207,9 +206,7 @@ export default function ActivityLogPage() {
           .subscribe((status) => {
             setIsConnected(status === "SUBSCRIBED");
           });
-      } catch (e) {
-        console.warn("Realtime activity subscription error:", e);
-      }
+      });
     } else {
       setIsConnected(true);
     }
@@ -219,10 +216,7 @@ export default function ActivityLogPage() {
       window.removeEventListener("tasq:analytics_event", handleActivityEvent);
       if (bcActivity) bcActivity.close();
       if (bcTasks) bcTasks.close();
-      if (channel) {
-        const supabase = createClient();
-        supabase.removeChannel(channel);
-      }
+      unsubscribeRealtime();
     };
   }, [fetchLogs]);
 

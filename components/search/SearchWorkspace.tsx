@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FeatureDisabledCard } from "@/components/ui/FeatureDisabledCard";
 import { fetchWithSession } from "@/lib/http/authFetch";
-import { createClient } from "@/infrastructure/supabase/supabaseClient";
+import { subscribeRealtimeChannel } from "@/infrastructure/supabase/supabaseClient";
 import type {
   FilterSubscription,
   RecentSearch,
@@ -177,19 +177,17 @@ export function SearchWorkspace({ role }: SearchWorkspaceProps) {
 
   // Live sync whenever tasks/docs/messages change
   useEffect(() => {
-    const supabase = createClient();
-    const ch = supabase
-      .channel("search-live-sync")
-      .on("postgres_changes", { event: "*", schema: "public", table: "tasks" }, () => {
-        runSimpleSearch();
-      })
-      .on("postgres_changes", { event: "*", schema: "public", table: "doc_pages" }, () => {
-        runSimpleSearch();
-      })
-      .subscribe();
-    return () => {
-      supabase.removeChannel(ch);
-    };
+    return subscribeRealtimeChannel((supabase) =>
+      supabase
+        .channel("search-live-sync")
+        .on("postgres_changes", { event: "*", schema: "public", table: "tasks" }, () => {
+          runSimpleSearch();
+        })
+        .on("postgres_changes", { event: "*", schema: "public", table: "doc_pages" }, () => {
+          runSimpleSearch();
+        })
+        .subscribe()
+    );
   }, [runSimpleSearch]);
 
   const handleSaveSearch = async () => {

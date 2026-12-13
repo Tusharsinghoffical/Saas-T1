@@ -19,10 +19,11 @@ export function Logo({
   collapsed = false,
   href = "/",
   className = "",
-  priority = false,
+  priority,
 }: LogoProps) {
   const isMark = collapsed || variant === "mark";
   const isFooter = !isMark && variant === "footer";
+  const shouldPrioritize = priority ?? !isFooter;
 
   // Standard Tailwind v3 height classes paired with width:auto to prevent clipping or distortion
   const fullSizeConfig = {
@@ -67,7 +68,7 @@ export function Logo({
         width={intrinsicWidth}
         height={intrinsicHeight}
         className={`${markSizeConfig} rounded-full object-contain transition-all`}
-        priority={priority}
+        priority={shouldPrioritize}
       />
     </div>
   ) : (
@@ -81,7 +82,7 @@ export function Logo({
         height={intrinsicHeight}
         style={{ width: "auto" }}
         className={`${fullSizeConfig} object-contain transition-all`}
-        priority={priority}
+        priority={shouldPrioritize}
       />
     </div>
   );

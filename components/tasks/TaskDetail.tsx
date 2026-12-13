@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { type KanbanTaskItem } from "@/components/tasks/TaskCard";
 import { formatTaskDisplay } from "@/lib/utils/taskFormatter";
-import { createClient } from "@/infrastructure/supabase/supabaseClient";
+import { subscribeRealtimeChannel } from "@/infrastructure/supabase/supabaseClient";
 import { captureEvent } from "@/lib/analytics/posthog";
 import {
   Clock,
@@ -318,15 +318,8 @@ export function TaskDetail({
     fetchReassignmentHistory();
 
     // Realtime channel for task comments, attachments & reassignments
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
-    const hasSupabase =
-      Boolean(supabaseUrl) && !supabaseUrl.includes("your-project-ref");
-    if (!hasSupabase) return;
-
-    let channel: any = null;
-    try {
-      const supabase = createClient();
-      channel = supabase
+    return subscribeRealtimeChannel((supabase) =>
+      supabase
         .channel(`realtime:task_room:${task.id}`)
         .on(
           "postgres_changes",
@@ -364,19 +357,8 @@ export function TaskDetail({
             fetchReassignmentHistory();
           }
         )
-        .subscribe();
-    } catch (e) {
-      console.warn("Realtime details channel error:", e);
-    }
-
-    return () => {
-      if (channel) {
-        try {
-          const supabase = createClient();
-          supabase.removeChannel(channel);
-        } catch {}
-      }
-    };
+        .subscribe()
+    );
   }, [task, isOpen, fetchComments, fetchAttachments, fetchReassignmentHistory]);
 
   if (!task || !isOpen) return null;
