@@ -219,12 +219,12 @@ export default function ContactPage() {
                   <div>
                     Tushar Singh (
                     <a
-                      href="https://codewithmrsingh.me/"
+                      href="https://codewithtushar.me"
                       target="_blank"
                       rel="noopener noreferrer"
                       className="font-semibold text-indigo-600 underline"
                     >
-                      codewithmrsingh.me
+                      codewithtushar.me
                     </a>
                     )
                   </div>

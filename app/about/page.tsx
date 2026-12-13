@@ -85,7 +85,7 @@ export default function AboutPage() {
             </div>
             <div className="flex flex-wrap gap-3 pt-2">
               <a
-                href="https://codewithmrsingh.me/"
+                href="https://codewithtushar.me"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white transition-all hover:bg-indigo-700"

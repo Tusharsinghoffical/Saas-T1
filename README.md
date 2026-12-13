@@ -414,7 +414,7 @@ Build:      39 static pages, 49 total routes compiled successfully (npm run buil
 | Channel                           | Details                                                                |
 | :-------------------------------- | :--------------------------------------------------------------------- |
 | 📧 **Primary Inquiries**          | [tasqoneworkos@gmail.com](mailto:tasqoneworkos@gmail.com)              |
-| 👨‍💻 **Lead Architect & Developer** | [Tushar Singh](https://codewithmrsingh.me/) (`codewithmrsingh.me`)     |
+| 👨‍💻 **Lead Architect & Developer** | [Tushar Singh](https://codewithtushar.me) (`codewithtushar.me`)       |
 | 🐛 **Bug Tracker**                | [GitHub Issues](https://github.com/Tusharsinghoffical/TASQ-ONE/issues) |
 | 🏢 **Headquarters**               | Delhi / Pune · India                                                   |
 
@@ -425,7 +425,7 @@ Distributed under the **MIT License**. See [LICENSE](./LICENSE) for complete det
 ```
 ┌──────────────────────────────────────────────────────────────────────────┐
 │        ⚡ TASQ-ONE v2.8 — Built for Velocity. Built for Security.        │
-│          Crafted with ❤️ by Tushar Singh (codewithmrsingh.me)             │
+│          Crafted with ❤️ by Tushar Singh (codewithtushar.me)              │
 └──────────────────────────────────────────────────────────────────────────┘
 ```
 

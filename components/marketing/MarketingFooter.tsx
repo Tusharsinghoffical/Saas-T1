@@ -359,7 +359,7 @@ export function MarketingFooter() {
                 </li>
                 <li>
                   <a
-                    href="https://codewithmrsingh.me/"
+                    href="https://codewithtushar.me"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="flex items-center gap-1.5 font-semibold text-indigo-400 transition-colors hover:text-white"
@@ -385,7 +385,7 @@ export function MarketingFooter() {
               <span>
                 Crafted with ❤️ by{" "}
                 <a
-                  href="https://codewithmrsingh.me/"
+                  href="https://codewithtushar.me"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="font-bold text-indigo-400 hover:underline"
@@ -902,12 +902,12 @@ export function MarketingFooter() {
               <div className="pt-2 text-[11px] text-slate-600">
                 Founder &amp; Lead Architect:{" "}
                 <a
-                  href="https://codewithmrsingh.me/"
+                  href="https://codewithtushar.me"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="font-bold text-indigo-600 underline hover:text-indigo-800"
                 >
-                  Tushar Singh (codewithmrsingh.me)
+                  Tushar Singh (codewithtushar.me)
                 </a>
               </div>
             </div>

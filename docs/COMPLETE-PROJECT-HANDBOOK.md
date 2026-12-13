@@ -1,7 +1,7 @@
 # 📘 TASQ-ONE — Complete Master Project Handbook (A to Z Guide)
 
 > **Product Name:** TASQ-ONE Work OS (Intelligent Task Operating System)  
-> **Creator & Lead Architect:** [Tushar Singh](https://codewithmrsingh.me/) (`https://codewithmrsingh.me/`)  
+> **Creator & Lead Architect:** [Tushar Singh](https://codewithtushar.me) (`https://codewithtushar.me`)  
 > **Live Production Platform:** [https://saas-t1.tasqoneworkos.workers.dev](https://saas-t1.tasqoneworkos.workers.dev)  
 > **Repository:** [https://github.com/Tusharsinghoffical/Saas-T1](https://github.com/Tusharsinghoffical/Saas-T1)  
 > **Official Support:** [tasqoneworkos@gmail.com](mailto:tasqoneworkos@gmail.com)  
@@ -317,7 +317,7 @@ _Example for an 8-person team:_
 
 <div align="center">
 <h3>TASQ-ONE Platform Inc.</h3>
-<b>Crafted with ❤️ by <a href="https://codewithmrsingh.me/">Tushar Singh</a></b><br/>
-Portfolio: <a href="https://codewithmrsingh.me/">https://codewithmrsingh.me/</a> • Email: <a href="mailto:tasqoneworkos@gmail.com">tasqoneworkos@gmail.com</a><br/>
+<b>Crafted with ❤️ by <a href="https://codewithtushar.me">Tushar Singh</a></b><br/>
+Portfolio: <a href="https://codewithtushar.me">https://codewithtushar.me</a> • Email: <a href="mailto:tasqoneworkos@gmail.com">tasqoneworkos@gmail.com</a><br/>
 📍 Delhi / Pune HQ • India
 </div>
