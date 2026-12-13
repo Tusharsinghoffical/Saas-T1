@@ -6,386 +6,352 @@ import {
   ArrowRight,
   BarChart3,
   Bot,
-  CheckCircle2,
+  Briefcase,
+  Check,
   ChevronDown,
   Clock,
   FileText,
   FolderKanban,
-  Globe,
-  Layers,
   LifeBuoy,
-  Lock,
   MessageSquare,
   Search,
-  ShieldCheck,
   Sparkles,
-  Terminal,
+  UserCheck,
+  Users,
   Video,
   Zap,
 } from "lucide-react";
 import { MarketingNav } from "@/components/marketing/MarketingNav";
 import { MarketingFooter } from "@/components/marketing/MarketingFooter";
 
-type PreviewTab = "projects" | "chat" | "ai" | "security";
+type RoleKey = "admin" | "manager" | "hr" | "employee";
 
-const PARITY_PILLARS = [
+const ROLE_EXPERIENCE: Record<
+  RoleKey,
   {
-    phase: "Phase 1",
-    title: "Work Management v2",
-    desc: "Project spaces with custom issue keys (TQ-101), Epic → Story → Subtask hierarchy, Sprints, Board/List/Calendar/Timeline views, custom workflows, and safe arithmetic formulas.",
+    label: string;
+    headline: string;
+    bullets: string[];
+    routeHint: string;
+    accent: string;
+  }
+> = {
+  admin: {
+    label: "Admin",
+    headline: "Full control over teams, activity history, reports, and modules",
+    bullets: [
+      "Manage People & Access and assign managers or squads",
+      "Monitor live productivity, completion rates, and activity logs",
+      "Turn modules on or off per company in Settings",
+    ],
+    routeHint: "/admin/dashboard",
+    accent: "from-indigo-600 to-violet-600",
+  },
+  manager: {
+    label: "Manager",
+    headline: "Run sprints, balance team workload, and track delivery speed",
+    bullets: [
+      "View Burndown, Burnup, Sprint Velocity, and 7-Day Flow",
+      "Reassign tasks across team members with full audit context",
+      "Review progress across Board, List, Calendar, and Timeline",
+    ],
+    routeHint: "/manager/dashboard",
+    accent: "from-emerald-600 to-teal-600",
+  },
+  hr: {
+    label: "HR",
+    headline: "Keep people, onboarding help desk, and team updates organized",
+    bullets: [
+      "Track team directory, designations, and departments in real time",
+      "Handle employee Help Desk tickets with clear SLA timers",
+      "Share company guides and SOPs inside Notes & Docs",
+    ],
+    routeHint: "/manager/team",
+    accent: "from-violet-600 to-fuchsia-600",
+  },
+  employee: {
+    label: "Employee",
+    headline: "Stay focused on your daily queue without extra clutter",
+    bullets: [
+      "See only tasks assigned to you and update status in one click",
+      "Find Anything searches strictly within your own tasks, docs & chats",
+      "Update My Profile once and sync across the whole workspace",
+    ],
+    routeHint: "/employee/dashboard",
+    accent: "from-sky-600 to-indigo-600",
+  },
+};
+
+const BENTO_FEATURES = [
+  {
+    span: "lg:col-span-2",
+    badge: "Live",
+    title: "Projects, Sprints & Multi-View Boards",
+    desc: "Switch effortlessly between Kanban Board, List, Calendar, and 30-day Timeline views. Track assignees, due dates, and comments in real time.",
     icon: FolderKanban,
-    color: "text-indigo-600 bg-indigo-50 border-indigo-200",
+    tone: "bg-indigo-50 text-indigo-600 border-indigo-200",
   },
   {
-    phase: "Phase 2",
-    title: "Global Search & TQL",
-    desc: "PostgreSQL tsvector + GIN full-text search, Cmd/Ctrl+K Command Palette, AST-validated TQL queries (AND/OR/NOT, me()), saved filters, and email digest subscriptions.",
-    icon: Search,
-    color: "text-sky-600 bg-sky-50 border-sky-200",
-  },
-  {
-    phase: "Phase 3",
-    title: "Analytics & Flow KPIs",
-    desc: "Burndown, Burnup, Velocity, Cumulative Flow, Lead/Cycle time, WIP aging, Custom Report Builder, formula-safe CSV exports, and scheduled executive digests.",
-    icon: BarChart3,
-    color: "text-emerald-600 bg-emerald-50 border-emerald-200",
-  },
-  {
-    phase: "Phase 4",
-    title: "Automation, API & Webhooks",
-    desc: "Loop-guarded Trigger-Condition-Action rules, OpenAPI v1, SHA-256 scoped API keys, HMAC-signed outgoing webhooks with SSRF IP/DNS guards, and AES-256-GCM integration vault.",
-    icon: Zap,
-    color: "text-amber-600 bg-amber-50 border-amber-200",
-  },
-  {
-    phase: "Phase 5",
-    title: "Team Chat & Guest Access",
-    desc: "Public/Private/Project channels, DMs, threads, @mentions, reactions, pins, scheduled messages, moderation, and time-limited channel-scoped Guest collaborators.",
+    span: "",
+    badge: "Live",
+    title: "Team Chat & @Mentions",
+    desc: "Channels and direct messages with #hashtags and targeted @mentions so only tagged teammates get alerted.",
     icon: MessageSquare,
-    color: "text-violet-600 bg-violet-50 border-violet-200",
+    tone: "bg-violet-50 text-violet-600 border-violet-200",
   },
   {
-    phase: "Phase 6",
-    title: "Docs, Wiki & Whiteboards",
-    desc: "Knowledge spaces, nested page trees, server-side HTML sanitization, immutable version history with one-click restore, inline review comments, Markdown export, and SVG whiteboards.",
-    icon: FileText,
-    color: "text-teal-600 bg-teal-50 border-teal-200",
-  },
-  {
-    phase: "Phase 7",
-    title: "Ephemeral Huddles & Clips",
-    desc: "Peer-to-peer WebRTC huddles with zero server recording/AI, plus magic-byte validated voice/video clips in Cloudflare R2 with 60s signed playback and 3-layer auto-deletion.",
+    span: "",
+    badge: "Live",
+    title: "Private Quick Calls",
+    desc: "Live peer-to-peer audio calls and auto-deleting voice clips with zero server recording or AI scanning.",
     icon: Video,
-    color: "text-rose-600 bg-rose-50 border-rose-200",
+    tone: "bg-rose-50 text-rose-600 border-rose-200",
   },
   {
-    phase: "Phase 8",
-    title: "Enterprise Security & MFA",
-    desc: "RFC 6238 TOTP MFA with recovery codes, fail-closed IPv4 CIDR allowlists, custom role permission matrices, active session revocation, and SOC 2 / ISO 27001 controls mapping.",
-    icon: ShieldCheck,
-    color: "text-slate-700 bg-slate-100 border-slate-300",
-  },
-  {
-    phase: "Phase 9",
-    title: "AI Parity & Hybrid Search",
-    desc: "pgvector content embeddings, Workspace Q&A with [source:id] citations, sprint/standup/channel summaries, NL-to-TQL, Message-to-Task, and hard exclusion of ephemeral media.",
+    span: "lg:col-span-2",
+    badge: "Live",
+    title: "AI Helper & Role-Scoped Find Anything",
+    desc: "Ask questions across your permitted tasks, docs, and chats, generate daily standup summaries, build smart filters, or turn any message into a task.",
     icon: Bot,
-    color: "text-fuchsia-600 bg-fuchsia-50 border-fuchsia-200",
+    tone: "bg-fuchsia-50 text-fuchsia-600 border-fuchsia-200",
   },
   {
-    phase: "Phase 10",
-    title: "Service Desk, Mobile & i18n",
-    desc: "Support queues, SLA breach timers, RLS-hidden internal agent notes, quiet-hours notification preferences, Capacitor Android/iOS config, and English + Hindi localization.",
+    span: "",
+    badge: "Live",
+    title: "Notes & Docs",
+    desc: "Shared spaces, rich pages, version history, inline comments, and whiteboards.",
+    icon: FileText,
+    tone: "bg-teal-50 text-teal-600 border-teal-200",
+  },
+  {
+    span: "",
+    badge: "Live",
+    title: "Team Reports",
+    desc: "Burndown, Burnup, Sprint Velocity, Cumulative Flow, workload, and CSV export.",
+    icon: BarChart3,
+    tone: "bg-emerald-50 text-emerald-600 border-emerald-200",
+  },
+  {
+    span: "",
+    badge: "Live",
+    title: "Help Desk",
+    desc: "Support queues, SLA timers, and live ticket replies for IT, HR, and Managers.",
     icon: LifeBuoy,
-    color: "text-cyan-600 bg-cyan-50 border-cyan-200",
+    tone: "bg-cyan-50 text-cyan-600 border-cyan-200",
+  },
+  {
+    span: "lg:col-span-3",
+    badge: "Coming Soon",
+    title: "Rules & Connected Apps",
+    desc: "Automated trigger-action rules, scoped API keys, webhooks, and external app integrations are coming soon.",
+    icon: Zap,
+    tone: "bg-amber-50 text-amber-600 border-amber-200",
   },
 ];
 
 const FAQS = [
   {
-    q: "How does TASQ-ONE enforce multi-tenant isolation across all 10 parity modules?",
-    a: "Every tenant table enforces org_id NOT NULL with PostgreSQL Row-Level Security (RLS) policies, fail-closed requireRole guards, Zod .strict() validation, and Cache-Control: private, no-store headers.",
+    q: "How is each company's workspace kept separate?",
+    a: "Every company's data is isolated at the database level so members only ever access their own organization's tasks, docs, and messages.",
   },
   {
-    q: "Are new modules enabled automatically for existing organizations?",
-    a: "No. Every Phase 1–10 capability ships behind a per-organization database feature flag (org_feature_flags, default OFF) so workspace admins can enable modules intentionally.",
+    q: "What changes when I update My Profile?",
+    a: "Saving your name, email, designation, phone, department, or bio updates PostgreSQL and Auth immediately and syncs across your sidebar, header, and team directory.",
   },
   {
-    q: "Are Ephemeral Huddles and Clips ever recorded or indexed by AI?",
-    a: "Never. Live huddles run P2P via WebRTC with metadata-only session logs. Ephemeral clips have zero transcript/embedding columns and are permanently deleted from R2 after final playback or TTL expiry.",
+    q: "Can Employees see Admin tools or other people's private tasks?",
+    a: "No. Every portal and search result is tailored by role—Employees only see their own assigned work, accessible channels, and shared docs.",
   },
   {
-    q: "Can external guests access internal docs, AI, or internal service desk notes?",
-    a: "No. Guests are confined by middleware (/guest/*), domain checks, and Postgres RLS strictly to their invited chat channels and public service request replies.",
+    q: "Are Quick Calls or voice clips recorded?",
+    a: "Never. Quick Calls run peer-to-peer with zero server recording, and voice clips auto-delete after playback or expiry.",
   },
 ];
 
 export default function HomePage() {
-  const [activeTab, setActiveTab] = useState<PreviewTab>("projects");
+  const [selectedRole, setSelectedRole] = useState<RoleKey>("admin");
   const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const activeRole = ROLE_EXPERIENCE[selectedRole];
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 selection:bg-indigo-500/20">
+    <div className="min-h-screen overflow-x-clip bg-white text-slate-900 selection:bg-indigo-500/20">
       <MarketingNav />
 
-      {/* 1. HERO SECTION */}
-      <section className="relative overflow-hidden border-b border-slate-200/80 bg-gradient-to-b from-white via-indigo-50/30 to-slate-50 pt-16 pb-16 sm:pt-24 sm:pb-24">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="mx-auto max-w-4xl text-center">
-            <div className="inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-indigo-50 px-3.5 py-1.5 text-xs font-bold text-indigo-700 shadow-xs">
-              <Sparkles className="h-3.5 w-3.5 text-indigo-600" />
-              <span>TASQ-ONE v3.0 • Complete Slack & Atlassian Parity Work OS</span>
+      {/* 1. SPLIT ASYMMETRIC HERO */}
+      <section className="relative border-b border-slate-200/80 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-indigo-100/60 via-white to-slate-50 pt-12 pb-16 sm:pt-20 sm:pb-24">
+        <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:gap-12 lg:px-8">
+          {/* Left Column */}
+          <div className="space-y-6 lg:col-span-6">
+            <div className="inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-white px-3.5 py-1.5 text-xs font-bold text-indigo-700 shadow-xs">
+              <span className="h-2 w-2 rounded-full bg-emerald-500" />
+              <span>TASQ-ONE v3.0 • Unified Team Work OS</span>
             </div>
 
-            <h1 className="mt-6 text-4xl font-black tracking-tight text-slate-950 sm:text-6xl">
-              Tasks, Chat, Docs, Huddles, AI &{" "}
+            <h1 className="text-3xl font-black tracking-tight text-slate-950 sm:text-5xl lg:leading-[1.1]">
+              One calm workspace for{" "}
               <span className="bg-gradient-to-r from-indigo-600 via-violet-600 to-sky-600 bg-clip-text text-transparent">
-                Service Desk in One OS
+                tasks, chat, docs &amp; AI
               </span>
             </h1>
 
-            <p className="mx-auto mt-5 max-w-2xl text-sm leading-relaxed text-slate-600 sm:text-base">
-              Replace fragmented Jira boards, Confluence wikis, Slack channels, and support portals
-              with a single multi-tenant Next.js 15 + PostgreSQL RLS workspace engineered for speed,
-              cryptographic tenant isolation, and zero bloat.
+            <p className="max-w-xl text-sm leading-relaxed text-slate-600 sm:text-base">
+              Replace scattered chats and spreadsheets with role-ready portals for Admins, Managers,
+              HR, and Employees—synced live across desktop and mobile.
             </p>
 
-            <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
               <Link
                 href="/signup"
-                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-7 py-3.5 text-sm font-bold text-white shadow-lg shadow-indigo-600/25 transition hover:bg-indigo-700 active:scale-[0.98] sm:w-auto"
+                className="inline-flex items-center justify-center gap-2 rounded-2xl bg-slate-950 px-7 py-3.5 text-sm font-bold text-white shadow-lg transition hover:bg-indigo-600 active:scale-[0.98]"
               >
                 <span>Start Free Workspace</span>
                 <ArrowRight className="h-4 w-4" />
               </Link>
               <Link
                 href="/login"
-                className="flex w-full items-center justify-center gap-2 rounded-2xl border border-slate-300 bg-white px-7 py-3.5 text-sm font-bold text-slate-800 shadow-xs transition hover:bg-slate-50 active:scale-[0.98] sm:w-auto"
+                className="inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-300 bg-white px-7 py-3.5 text-sm font-bold text-slate-800 transition hover:bg-slate-50"
               >
-                <span>Sign In to Portal</span>
+                <span>Sign In</span>
               </Link>
               <Link
                 href="/features"
-                className="flex w-full items-center justify-center gap-1.5 rounded-2xl px-5 py-3.5 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-50 sm:w-auto"
+                className="inline-flex items-center justify-center px-3 py-2 text-sm font-semibold text-indigo-700 hover:underline"
               >
-                <span>Explore All Features</span>
+                All Features →
               </Link>
             </div>
 
-            {/* Key Metrics Strip */}
-            <div className="mt-12 grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {[
-                { label: "Parity Phases", value: "Phases 0–10", sub: "Flag-Gated Rollout" },
-                { label: "Tenant Isolation", value: "100% RLS", sub: "org_id Kernel Policies" },
-                { label: "Ephemeral Media", value: "Zero AI", sub: "3-Layer Auto-Delete" },
-                { label: "Localization", value: "EN + HI", sub: "PWA + Capacitor" },
-              ].map((stat) => (
-                <div
-                  key={stat.label}
-                  className="rounded-2xl border border-slate-200/80 bg-white p-4 text-left shadow-xs"
-                >
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                    {stat.label}
-                  </p>
-                  <p className="mt-1 text-lg font-black text-slate-900">{stat.value}</p>
-                  <p className="text-xs text-slate-500">{stat.sub}</p>
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2 text-xs font-medium text-slate-500">
+              <span className="inline-flex items-center gap-1.5">
+                <Check className="h-4 w-4 text-emerald-600" /> Instant Profile &amp; Task Sync
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Check className="h-4 w-4 text-emerald-600" /> Role-Scoped Search
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Check className="h-4 w-4 text-emerald-600" /> Private P2P Calls
+              </span>
+            </div>
+          </div>
+
+          {/* Right Column: Live Interactive Workspace Card */}
+          <div className="lg:col-span-6">
+            <div className="rounded-3xl border border-slate-200/90 bg-white p-4 shadow-2xl shadow-indigo-950/10 sm:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                <div className="flex items-center gap-2">
+                  <span className="h-2.5 w-2.5 rounded-full bg-rose-400" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-amber-400" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
+                  <span className="ml-2 text-xs font-bold text-slate-700">Live Role Switcher</span>
                 </div>
-              ))}
+                <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                  Live Sync
+                </span>
+              </div>
+
+              {/* Role Selector Pills */}
+              <div className="mt-4 grid grid-cols-4 gap-1.5 rounded-xl bg-slate-100 p-1">
+                {(Object.keys(ROLE_EXPERIENCE) as RoleKey[]).map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setSelectedRole(key)}
+                    className={`cursor-pointer rounded-lg py-2 text-xs font-bold transition ${
+                      selectedRole === key
+                        ? "bg-white text-indigo-700 shadow-xs"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    {ROLE_EXPERIENCE[key].label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Active Role Preview Body */}
+              <div className="mt-4 space-y-4 rounded-2xl border border-slate-100 bg-slate-50/80 p-4 sm:p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r ${activeRole.accent} px-3 py-1 text-[11px] font-bold text-white`}
+                  >
+                    <Briefcase className="h-3 w-3" />
+                    {activeRole.label} Portal
+                  </span>
+                  <code className="rounded bg-white px-2 py-0.5 text-[11px] font-mono text-slate-500 border border-slate-200">
+                    {activeRole.routeHint}
+                  </code>
+                </div>
+
+                <h3 className="text-base font-bold text-slate-900">{activeRole.headline}</h3>
+
+                <ul className="space-y-2 text-xs text-slate-600">
+                  {activeRole.bullets.map((b) => (
+                    <li key={b} className="flex items-start gap-2">
+                      <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                      <span>{b}</span>
+                    </li>
+                  ))}
+                </ul>
+
+                <div className="grid grid-cols-3 gap-2 pt-1 text-center">
+                  <div className="rounded-xl border border-slate-200 bg-white p-2.5">
+                    <p className="text-[10px] font-semibold text-slate-400">SEARCH</p>
+                    <p className="text-xs font-bold text-slate-900 mt-0.5">Role-Scoped</p>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 bg-white p-2.5">
+                    <p className="text-[10px] font-semibold text-slate-400">PROFILE</p>
+                    <p className="text-xs font-bold text-slate-900 mt-0.5">Global Sync</p>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 bg-white p-2.5">
+                    <p className="text-[10px] font-semibold text-slate-400">CALLS</p>
+                    <p className="text-xs font-bold text-slate-900 mt-0.5">P2P Private</p>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 2. INTERACTIVE WORKSPACE PREVIEW */}
-      <section className="py-16 sm:py-20">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-          <div className="text-center">
-            <h2 className="text-2xl font-black tracking-tight text-slate-950 sm:text-3xl">
-              Explore the Unified v3.0 Workspace
-            </h2>
-            <p className="mt-2 text-sm text-slate-600">
-              Switch between live architectural previews across Projects, Chat & Huddles, AI Copilot, and Enterprise Security.
-            </p>
-          </div>
-
-          <div className="mt-8 flex flex-wrap justify-center gap-2">
-            {(
-              [
-                ["projects", "Projects & TQL", FolderKanban],
-                ["chat", "Chat & Huddles", MessageSquare],
-                ["ai", "Docs & AI Copilot", Bot],
-                ["security", "Security & SLA Desk", Lock],
-              ] as const
-            ).map(([id, label, Icon]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setActiveTab(id)}
-                className={`flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition sm:text-sm ${
-                  activeTab === id
-                    ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/20"
-                    : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
-                }`}
-              >
-                <Icon className="h-4 w-4" />
-                <span>{label}</span>
-              </button>
-            ))}
-          </div>
-
-          <div className="mt-6 rounded-3xl border border-slate-200 bg-slate-950 p-6 text-slate-100 shadow-2xl sm:p-8">
-            {activeTab === "projects" && (
-              <div className="grid gap-6 md:grid-cols-2">
-                <div className="space-y-3">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-500/20 px-3 py-1 text-xs font-semibold text-indigo-300">
-                    <Layers className="h-3.5 w-3.5" /> Issue Hierarchy & Sprints
-                  </span>
-                  <h3 className="text-xl font-bold text-white">
-                    Structured Delivery with Custom Workflows
-                  </h3>
-                  <p className="text-xs leading-relaxed text-slate-400">
-                    Track Epics, Stories, Bugs, and Subtasks with issue keys (`TQ-104`), sprint carry-over, work logs, safe arithmetic custom formulas, and DFS blocking-cycle validation.
-                  </p>
-                  <div className="rounded-xl border border-slate-800 bg-slate-900 p-3 font-mono text-xs text-emerald-300">
-                    <Terminal className="mr-1.5 inline h-3.5 w-3.5 text-indigo-400" />
-                    TQL: priority = &quot;high&quot; AND assignee = me() AND due &lt; -0d
-                  </div>
-                </div>
-                <div className="space-y-2.5">
-                  {[
-                    { key: "TQ-101", title: "Enable pgvector hybrid search", status: "In Progress", pts: "5 pts" },
-                    { key: "TQ-102", title: "Enforce TOTP MFA for Admin orgs", status: "Done", pts: "3 pts" },
-                    { key: "TQ-103", title: "Configure R2 ephemeral 24h TTL", status: "Review", pts: "2 pts" },
-                  ].map((item) => (
-                    <div
-                      key={item.key}
-                      className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-900/90 px-4 py-3 text-xs"
-                    >
-                      <div>
-                        <span className="font-mono font-bold text-indigo-400">{item.key}</span>{" "}
-                        <span className="font-medium text-white">{item.title}</span>
-                      </div>
-                      <span className="rounded-lg bg-slate-800 px-2.5 py-1 text-[11px] text-slate-300">
-                        {item.status} • {item.pts}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {activeTab === "chat" && (
-              <div className="grid gap-6 md:grid-cols-2">
-                <div className="space-y-3">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-violet-500/20 px-3 py-1 text-xs font-semibold text-violet-300">
-                    <Video className="h-3.5 w-3.5" /> Real-Time Channels & Ephemeral Huddles
-                  </span>
-                  <h3 className="text-xl font-bold text-white">
-                    Async Channels + Zero-Recording Live Huddles
-                  </h3>
-                  <p className="text-xs leading-relaxed text-slate-400">
-                    Collaborate in threaded channels, invite time-limited Guests scoped strictly by RLS, hop into P2P WebRTC huddles, or drop voice clips that auto-delete after playback.
-                  </p>
-                </div>
-                <div className="space-y-2.5 text-xs">
-                  <div className="rounded-xl border border-slate-800 bg-slate-900 p-3">
-                    <p className="font-semibold text-indigo-300">#eng-release-v3</p>
-                    <p className="mt-1 text-slate-300">
-                      @sprint-lead Deployed Phase 10 Service Desk & Quiet Hours.
-                    </p>
-                  </div>
-                  <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-emerald-200">
-                    Live P2P Huddle Active • Zero Server Recording • Consent Verified
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {activeTab === "ai" && (
-              <div className="grid gap-6 md:grid-cols-2">
-                <div className="space-y-3">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-fuchsia-500/20 px-3 py-1 text-xs font-semibold text-fuchsia-300">
-                    <Bot className="h-3.5 w-3.5" /> Cited Workspace Q&A & Sanitized Wiki
-                  </span>
-                  <h3 className="text-xl font-bold text-white">
-                    Grounded Answers with Hard Ephemeral Exclusion
-                  </h3>
-                  <p className="text-xs leading-relaxed text-slate-400">
-                    Query tasks, sanitized wiki docs, and channels via pgvector hybrid search with inline citations (`[doc:id]`) and prompt-injection XML boundaries. Ephemeral media is architecturally excluded.
-                  </p>
-                </div>
-                <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 text-xs">
-                  <p className="font-semibold text-fuchsia-300">Q: What is our webhook retry policy?</p>
-                  <p className="mt-2 text-slate-300">
-                    A: Outgoing webhooks sign payloads with HMAC-SHA256, block private/metadata IPs via SsrfGuard, and support DLQ replay [doc:runbook-webhooks].
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {activeTab === "security" && (
-              <div className="grid gap-6 md:grid-cols-2">
-                <div className="space-y-3">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-3 py-1 text-xs font-semibold text-emerald-300">
-                    <ShieldCheck className="h-3.5 w-3.5" /> Enterprise Governance & Service Desk
-                  </span>
-                  <h3 className="text-xl font-bold text-white">
-                    TOTP MFA, CIDR Allowlists & SLA-Backed Support
-                  </h3>
-                  <p className="text-xs leading-relaxed text-slate-400">
-                    Enforce RFC 6238 TOTP MFA, restrict workspace access by IPv4 CIDR, manage custom permission matrices, export formula-safe audit CSVs, and triage support tickets with SLA timers.
-                  </p>
-                </div>
-                <div className="space-y-2 text-xs">
-                  <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-900 px-4 py-2.5">
-                    <span className="text-slate-300">TOTP MFA + Recovery Codes</span>
-                    <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-                  </div>
-                  <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-900 px-4 py-2.5">
-                    <span className="text-slate-300">Service Desk Internal Notes RLS</span>
-                    <Clock className="h-4 w-4 text-amber-400" />
-                  </div>
-                  <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-900 px-4 py-2.5">
-                    <span className="text-slate-300">English + Hindi i18n (i18n_hi)</span>
-                    <Globe className="h-4 w-4 text-sky-400" />
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      </section>
-
-      {/* 3. COMPLETE 10-PHASE CAPABILITIES GRID */}
-      <section className="border-y border-slate-200/80 bg-white py-16 sm:py-20">
+      {/* 2. HOW IT WORKS (3-STEP HORIZONTAL STRIP) */}
+      <section className="border-b border-slate-200/80 bg-slate-50 py-12 sm:py-16">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="mx-auto max-w-2xl text-center">
-            <h2 className="text-2xl font-black tracking-tight text-slate-950 sm:text-3xl">
-              Every Capability Across Phases 1–10
-            </h2>
-            <p className="mt-2 text-sm text-slate-600">
-              Built with Domain-Driven Separation, strict Zod validation, and per-org feature flags.
-            </p>
-          </div>
-
-          <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {PARITY_PILLARS.map((item) => {
+          <div className="grid gap-6 md:grid-cols-3">
+            {[
+              {
+                step: "01",
+                title: "Set Up Your Team in Seconds",
+                desc: "Add Admins, Managers, HR, and Employees—everyone automatically gets a clean portal tailored to their role.",
+                icon: Users,
+              },
+              {
+                step: "02",
+                title: "Work Together in Real Time",
+                desc: "Track tasks across 4 views, discuss in channels with @mentions, write docs, and hop into private Quick Calls.",
+                icon: Search,
+              },
+              {
+                step: "03",
+                title: "Measure Progress & Stay Aligned",
+                desc: "Use AI Helper for quick answers and summaries, and check Burndown, Burnup, and Velocity inside Team Reports.",
+                icon: BarChart3,
+              },
+            ].map((item) => {
               const Icon = item.icon;
               return (
                 <div
-                  key={item.phase}
-                  className="rounded-2xl border border-slate-200 bg-slate-50/60 p-5 transition hover:border-indigo-300 hover:bg-white hover:shadow-md"
+                  key={item.step}
+                  className="flex gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className={`inline-flex h-10 w-10 items-center justify-center rounded-xl border ${item.color}`}>
-                      <Icon className="h-5 w-5" />
-                    </span>
-                    <span className="rounded-full bg-slate-200/70 px-2.5 py-0.5 text-[11px] font-bold text-slate-700">
-                      {item.phase}
-                    </span>
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-950 text-xs font-black text-white">
+                    {item.step}
                   </div>
-                  <h3 className="mt-4 text-base font-bold text-slate-900">{item.title}</h3>
-                  <p className="mt-1.5 text-xs leading-relaxed text-slate-600">{item.desc}</p>
+                  <div>
+                    <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
+                      <Icon className="h-4 w-4 text-indigo-600" />
+                      {item.title}
+                    </h3>
+                    <p className="mt-1 text-xs leading-relaxed text-slate-600">{item.desc}</p>
+                  </div>
                 </div>
               );
             })}
@@ -393,17 +359,97 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 4. FAQ ACCORDION */}
-      <section className="py-16 sm:py-20">
-        <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
-          <h2 className="text-center text-2xl font-black tracking-tight text-slate-950 sm:text-3xl">
-            Architecture & Security FAQ
-          </h2>
-          <div className="mt-8 space-y-3">
+      {/* 3. BENTO GRID MODULES */}
+      <section className="py-16 sm:py-22">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-indigo-600">
+                Modular Workspace
+              </p>
+              <h2 className="mt-1 text-2xl font-black tracking-tight text-slate-950 sm:text-3xl">
+                Built for Real Daily Work
+              </h2>
+            </div>
+            <Link
+              href="/features"
+              className="text-xs font-bold text-indigo-600 hover:underline sm:text-sm"
+            >
+              See full feature breakdown →
+            </Link>
+          </div>
+
+          <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {BENTO_FEATURES.map((f) => {
+              const Icon = f.icon;
+              return (
+                <div
+                  key={f.title}
+                  className={`rounded-2xl border border-slate-200 bg-slate-50/70 p-6 transition hover:border-indigo-300 hover:bg-white hover:shadow-md ${f.span}`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`inline-flex h-10 w-10 items-center justify-center rounded-xl border ${f.tone}`}
+                    >
+                      <Icon className="h-5 w-5" />
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                        f.badge === "Coming Soon"
+                          ? "bg-amber-100 text-amber-800"
+                          : "bg-emerald-100 text-emerald-800"
+                      }`}
+                    >
+                      {f.badge === "Coming Soon" && <Clock className="h-3 w-3" />}
+                      {f.badge}
+                    </span>
+                  </div>
+                  <h3 className="mt-4 text-base font-bold text-slate-900">{f.title}</h3>
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-600">{f.desc}</p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* 4. BEFORE VS WITH TASQ-ONE + FAQ TWO-COLUMN */}
+      <section className="border-t border-slate-200/80 bg-slate-50 py-16 sm:py-20">
+        <div className="mx-auto grid max-w-7xl gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:px-8">
+          {/* Left: Comparison */}
+          <div className="space-y-4 lg:col-span-5">
+            <h2 className="text-2xl font-black tracking-tight text-slate-950">
+              Why Teams Switch to TASQ-ONE
+            </h2>
+            <p className="text-xs leading-relaxed text-slate-600 sm:text-sm">
+              Stop jumping between five separate apps just to assign work, send an update, and check
+              progress.
+            </p>
+            <div className="space-y-3 pt-2">
+              <div className="rounded-2xl border border-rose-200/80 bg-white p-4 text-xs">
+                <p className="font-bold text-rose-700">Without TASQ-ONE</p>
+                <p className="mt-1 text-slate-600">
+                  Tasks lost in WhatsApp threads, outdated spreadsheets, and everyone seeing
+                  cluttered menus they don&apos;t use.
+                </p>
+              </div>
+              <div className="rounded-2xl border border-emerald-200 bg-white p-4 text-xs shadow-xs">
+                <p className="font-bold text-emerald-700">With TASQ-ONE</p>
+                <p className="mt-1 text-slate-600">
+                  One sticky-sidebar workspace with role-specific tools, targeted notifications,
+                  live profile sync, and clear team reports.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Right: FAQ Accordion */}
+          <div className="space-y-3 lg:col-span-7">
+            <h3 className="text-lg font-bold text-slate-900">Common Questions</h3>
             {FAQS.map((faq, idx) => (
               <div
                 key={faq.q}
-                className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs"
+                className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs"
               >
                 <button
                   type="button"
@@ -428,27 +474,33 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 5. BOTTOM CALL TO ACTION */}
-      <section className="pb-16 sm:pb-20">
-        <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
-          <div className="space-y-5 rounded-3xl border border-indigo-500/30 bg-gradient-to-br from-indigo-900 via-indigo-950 to-slate-900 p-8 text-center text-white shadow-2xl sm:p-14">
-            <h2 className="text-2xl font-black tracking-tight sm:text-4xl">
-              Bring Complete Clarity to Your Team Today
-            </h2>
-            <p className="mx-auto max-w-xl text-xs leading-relaxed text-indigo-200 sm:text-sm">
-              Launch TASQ-ONE v3.0 with multi-tenant RLS, Slack-grade collaboration, Atlassian-grade work tracking, and zero bloat.
-            </p>
-            <div className="flex flex-col items-center justify-center gap-3.5 pt-2 sm:flex-row">
+      {/* 5. LIGHT HIGH-CONTRAST FINAL CTA */}
+      <section className="py-14 sm:py-20">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-col items-start justify-between gap-6 rounded-3xl border border-indigo-200 bg-gradient-to-r from-indigo-50 via-white to-sky-50 p-8 shadow-sm sm:flex-row sm:items-center sm:p-12">
+            <div className="space-y-2 max-w-xl">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-700">
+                <UserCheck className="h-4 w-4" /> Ready in under 60 seconds
+              </span>
+              <h2 className="text-2xl font-black tracking-tight text-slate-950 sm:text-3xl">
+                Launch Your Workspace Today
+              </h2>
+              <p className="text-xs leading-relaxed text-slate-600 sm:text-sm">
+                Create your organization, invite your team, and start tracking tasks, chat, docs,
+                and reports from one unified portal.
+              </p>
+            </div>
+            <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
               <Link
                 href="/signup"
-                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-white px-7 py-3.5 text-xs font-extrabold text-indigo-950 shadow-lg transition hover:bg-slate-100 active:scale-95 sm:w-auto sm:text-sm"
+                className="inline-flex items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-7 py-3.5 text-sm font-bold text-white shadow-md shadow-indigo-600/20 transition hover:bg-indigo-700"
               >
-                <span>Create Workspace (₹0 Free)</span>
+                <span>Get Started Free</span>
                 <ArrowRight className="h-4 w-4" />
               </Link>
               <Link
                 href="/login"
-                className="w-full rounded-2xl border border-indigo-400/40 bg-indigo-900/60 px-6 py-3.5 text-xs font-bold text-white transition hover:bg-indigo-900/90 active:scale-95 sm:w-auto sm:text-sm"
+                className="inline-flex items-center justify-center rounded-2xl border border-slate-300 bg-white px-6 py-3.5 text-sm font-bold text-slate-800 transition hover:bg-slate-50"
               >
                 Sign In
               </Link>
