@@ -380,6 +380,7 @@ export function DashboardSidebar({
                       <Link
                         key={item.name}
                         href={item.href}
+                        prefetch={false}
                         onMouseEnter={() => handlePrefetch(item.href)}
                         onClick={isMobile ? onMobileClose : undefined}
                         className={`group relative flex cursor-pointer select-none items-center rounded-xl text-[13px] font-medium transition-colors duration-100 touch-manipulation ${

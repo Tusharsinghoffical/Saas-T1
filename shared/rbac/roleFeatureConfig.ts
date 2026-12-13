@@ -175,7 +175,14 @@ export function getRoleNavigation(
             { id: "ai", name: "AI Helper", href: `${base}/ai`, icon: "ai" },
             { id: "help", name: "Help Desk", href: `${base}/service-desk`, icon: "help" },
             { id: "reports", name: "Team Reports", href: `${base}/reports`, icon: "reports" },
-            { id: "automation", name: "Rules & Apps", href: `${base}/automation`, icon: "automation" },
+            {
+              id: "automation",
+              name: "Rules & Apps",
+              href: `${base}/automation`,
+              icon: "automation",
+              badge: "Soon",
+              badgeColor: "bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300",
+            },
           ],
         },
         {
@@ -216,7 +223,14 @@ export function getRoleNavigation(
             { id: "ai", name: "AI Helper", href: `${base}/ai`, icon: "ai" },
             { id: "help", name: "Help Desk", href: `${base}/service-desk`, icon: "help" },
             { id: "reports", name: "Team Reports", href: `${base}/reports`, icon: "reports" },
-            { id: "automation", name: "Rules & Apps", href: `${base}/automation`, icon: "automation" },
+            {
+              id: "automation",
+              name: "Rules & Apps",
+              href: `${base}/automation`,
+              icon: "automation",
+              badge: "Soon",
+              badgeColor: "bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300",
+            },
           ],
         },
         {
