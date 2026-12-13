@@ -175,4 +175,27 @@ export const serviceDeskController = {
     if (!parsed.success) throw new ValidationError(parsed.error.issues[0]?.message || "Invalid comment.");
     return addServiceRequestCommentUseCase(context, parsed.data);
   },
+
+  async deleteRequest(requestId: string) {
+    const context = await requireRole(["admin", "manager", "employee"]);
+    await assertOrgFeatureEnabledUseCase(context, "service_desk");
+    const uuidCheck = z.string().uuid().safeParse(requestId);
+    if (!uuidCheck.success) throw new ValidationError("Invalid requestId.");
+    const existing = await serviceDeskRepository.getRequestById(uuidCheck.data, context.orgId);
+    if (!existing) throw new ForbiddenError("Service request not found in your organization.");
+    if (existing.requester_id !== context.userId && context.role !== "admin") {
+      throw new ForbiddenError("You can only delete requests you submitted. Admins have master delete.");
+    }
+    await serviceDeskRepository.softDeleteRequest(existing.id, context.orgId);
+    return { deleted: true };
+  },
+
+  async deleteQueue(queueId: string) {
+    const context = await requireRole(["admin"]);
+    await assertOrgFeatureEnabledUseCase(context, "service_desk");
+    const uuidCheck = z.string().uuid().safeParse(queueId);
+    if (!uuidCheck.success) throw new ValidationError("Invalid queueId.");
+    await serviceDeskRepository.softDeleteQueue(uuidCheck.data, context.orgId);
+    return { deleted: true };
+  },
 };

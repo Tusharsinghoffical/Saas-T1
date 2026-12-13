@@ -362,6 +362,34 @@ export async function completeClipPlaybackUseCase(
   return { deleted: false, playedCount };
 }
 
+export async function deleteClipUseCase(
+  context: RequestContext,
+  clipId: string,
+  repo: IMediaRepository = mediaRepository,
+  r2: R2MediaAdapter = getDefaultR2Adapter()
+) {
+  const clip = await repo.getClipById(clipId, context.orgId);
+  if (!clip || clip.deletedAt) {
+    return { deleted: true };
+  }
+  if (clip.senderId !== context.userId && context.role !== "admin") {
+    throw new ForbiddenError("You can only delete voice clips you created. Admins have master delete.");
+  }
+  if (clip.objectKey) {
+    await r2.deleteObject(clip.objectKey).catch(() => false);
+  }
+  await repo.markClipDeleted(clip.id, clip.orgId);
+  await recordActivityLogUseCase({
+    orgId: context.orgId,
+    actorId: context.userId,
+    action: "ephemeral_clip.deleted",
+    entity: "ephemeral_media",
+    entityId: clip.id,
+    diff: { deletedByRole: context.role },
+  }).catch(() => false);
+  return { deleted: true };
+}
+
 export async function sweepExpiredEphemeralMediaUseCase(
   repo: IMediaRepository = mediaRepository,
   r2: R2MediaAdapter = getDefaultR2Adapter()

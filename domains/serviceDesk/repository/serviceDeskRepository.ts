@@ -36,6 +36,8 @@ export interface IServiceDeskRepository {
     body: string;
     isInternal: boolean;
   }): Promise<any>;
+  softDeleteRequest(requestId: string, orgId: string): Promise<void>;
+  softDeleteQueue(queueId: string, orgId: string): Promise<void>;
 }
 
 export class SupabaseServiceDeskRepository implements IServiceDeskRepository {
@@ -191,6 +193,24 @@ export class SupabaseServiceDeskRepository implements IServiceDeskRepository {
       .single();
     if (error || !data) throw new Error(`Failed to add request comment: ${error?.message}`);
     return data;
+  }
+
+  async softDeleteRequest(requestId: string, orgId: string): Promise<void> {
+    const admin = createServerDbClient();
+    const { error } = await (admin.from("service_requests") as any)
+      .update({ deleted_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+      .eq("id", requestId)
+      .eq("org_id", orgId);
+    if (error) throw new Error(`Failed to delete request: ${error.message}`);
+  }
+
+  async softDeleteQueue(queueId: string, orgId: string): Promise<void> {
+    const admin = createServerDbClient();
+    const { error } = await (admin.from("service_queues") as any)
+      .update({ deleted_at: new Date().toISOString() })
+      .eq("id", queueId)
+      .eq("org_id", orgId);
+    if (error) throw new Error(`Failed to delete queue: ${error.message}`);
   }
 }
 

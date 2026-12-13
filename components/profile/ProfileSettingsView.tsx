@@ -233,7 +233,7 @@ export function ProfileSettingsView({ role }: { role: "admin" | "manager" | "emp
       )}
 
       {/* Top Banner / Live Identity Card */}
-      <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-gradient-to-br from-white via-slate-50 to-primary/5 p-6 shadow-sm dark:border-slate-800 dark:from-slate-900 dark:via-slate-900/90 dark:to-primary/10">
+      <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-gradient-to-br from-white via-slate-50 to-primary/5 p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:from-slate-900 dark:via-slate-900/90 dark:to-primary/10">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-4">
             {/* Avatar Badge */}
@@ -292,8 +292,8 @@ export function ProfileSettingsView({ role }: { role: "admin" | "manager" | "emp
 
       {/* Main Details Form */}
       <form onSubmit={handleSave} className="space-y-6">
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <div className="mb-5 flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
             <div className="flex items-center gap-2">
               <User className="h-4 w-4 text-primary" />
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
@@ -425,7 +425,7 @@ export function ProfileSettingsView({ role }: { role: "admin" | "manager" | "emp
                 <Crown className="h-3.5 w-3.5 text-amber-500" />
                 <span>Workspace Role &amp; Permissions</span>
               </label>
-              <div className="flex h-10 items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-xs font-bold capitalize text-slate-800 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200">
+              <div className="flex min-h-10 flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-bold capitalize text-slate-800 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200">
                 <span className="flex items-center gap-2">
                   <span className="h-2 w-2 rounded-full bg-primary" />
                   {profile?.role || role}
@@ -454,7 +454,7 @@ export function ProfileSettingsView({ role }: { role: "admin" | "manager" | "emp
         </div>
 
         {/* Submit Action Bar */}
-        <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <div className="text-xs text-slate-500 dark:text-slate-400">
             Clicking save updates database records and syncs position across all team views.
           </div>
@@ -462,7 +462,7 @@ export function ProfileSettingsView({ role }: { role: "admin" | "manager" | "emp
           <Button
             type="submit"
             disabled={isSaving}
-            className="flex items-center gap-2 px-6 py-2.5 shadow-md"
+            className="flex w-full sm:w-auto items-center justify-center gap-2 px-6 py-2.5 shadow-md"
           >
             {isSaving ? (
               <>

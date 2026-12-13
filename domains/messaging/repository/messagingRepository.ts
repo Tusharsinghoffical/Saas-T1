@@ -25,6 +25,7 @@ export interface IMessagingRepository {
     orgId: string,
     updates: Partial<{ isArchived: boolean; retentionDays: number | null; topic: string | null }>
   ): Promise<Channel>;
+  softDeleteChannel(channelId: string, orgId: string): Promise<void>;
   listMessages(
     channelId: string,
     orgId: string,
@@ -229,6 +230,16 @@ export class SupabaseMessagingRepository implements IMessagingRepository {
       .single();
     if (error || !data) throw new Error(error?.message || "Failed to update channel");
     return mapChannel(data);
+  }
+
+  async softDeleteChannel(channelId: string, orgId: string): Promise<void> {
+    const admin = createServerDbClient();
+    const { error } = await (admin as any)
+      .from("channels")
+      .update({ deleted_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+      .eq("id", channelId)
+      .eq("org_id", orgId);
+    if (error) throw new Error(error.message);
   }
 
   async listMessages(

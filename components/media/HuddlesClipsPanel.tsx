@@ -14,6 +14,7 @@ import {
   Square,
   CheckCircle2,
   Users,
+  Trash2,
 } from "lucide-react";
 import { fetchWithSession } from "@/lib/http/authFetch";
 import { createClient } from "@/infrastructure/supabase/supabaseClient";
@@ -825,6 +826,31 @@ export function HuddlesClipsPanel({
     }
   };
 
+  const handleDeleteClip = async (clipId: string) => {
+    setErrorMsg(null);
+    setStatusMsg(null);
+    try {
+      const res = await fetchWithSession(
+        `/api/v1/media/clips?clipId=${encodeURIComponent(clipId)}`,
+        { method: "DELETE" }
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.error || "Could not delete clip.");
+      }
+      if (playingClipId === clipId) {
+        if (playbackUrl) URL.revokeObjectURL(playbackUrl);
+        setPlaybackUrl(null);
+        setPlayingClipId(null);
+        setPlaybackToken(null);
+      }
+      setClips((prev) => prev.filter((c) => c.id !== clipId));
+      setStatusMsg("Voice clip deleted.");
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Could not delete clip.");
+    }
+  };
+
   if (featureDisabled) {
     return (
       <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-6 text-amber-200">
@@ -1165,9 +1191,9 @@ export function HuddlesClipsPanel({
             {clips.map((c) => (
               <div
                 key={c.id}
-                className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs dark:border-slate-800 dark:bg-slate-950/70"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs dark:border-slate-800 dark:bg-slate-950/70"
               >
-                <div>
+                <div className="min-w-0">
                   <p className="font-semibold text-slate-900 dark:text-white">
                     {c.mimeType} • {c.durationSec}s
                   </p>
@@ -1175,14 +1201,31 @@ export function HuddlesClipsPanel({
                     Expires {new Date(c.expiresAt).toLocaleString()}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => handlePlayClip(c)}
-                  className="flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 font-medium text-white hover:bg-indigo-500"
-                >
-                  <Play className="h-3 w-3" />
-                  Play
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handlePlayClip(c)}
+                    className="flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1.5 font-medium text-white hover:bg-indigo-500"
+                  >
+                    <Play className="h-3 w-3" />
+                    Play
+                  </button>
+                  {(currentUserRole === "admin" || c.senderId === currentUserId) && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteClip(c.id)}
+                      title={
+                        currentUserRole === "admin" && c.senderId !== currentUserId
+                          ? "Master Delete Clip (Admin)"
+                          : "Delete my clip"
+                      }
+                      className="flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1.5 text-[11px] font-medium text-rose-700 hover:bg-rose-100 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300 dark:hover:bg-rose-900/50"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                      Delete
+                    </button>
+                  )}
+                </div>
               </div>
             ))}
             {clips.length === 0 && (

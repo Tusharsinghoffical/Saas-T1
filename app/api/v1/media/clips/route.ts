@@ -46,3 +46,13 @@ export async function PATCH(request: NextRequest) {
     return handleAuthError(error);
   }
 }
+
+export async function DELETE(request: NextRequest) {
+  try {
+    const clipId = request.nextUrl.searchParams.get("clipId") ?? "";
+    const data = await mediaController.deleteClip(clipId);
+    return jsonNoCache({ success: true, data });
+  } catch (error) {
+    return handleAuthError(error);
+  }
+}

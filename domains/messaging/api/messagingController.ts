@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { requireRole } from "@/shared/middleware/rbacGuard";
 import { assertOrgFeatureEnabledUseCase } from "@/domains/featureFlags";
-import { checkRateLimit } from "@/infrastructure/redis/redisClient";
+import { checkRateLimit, redisDel } from "@/infrastructure/redis/redisClient";
 import {
   ForbiddenError,
   NotFoundError,
@@ -11,6 +11,7 @@ import {
 import { MESSAGING_LIMITS } from "../entities/Messaging";
 import { messagingRepository } from "../repository/messagingRepository";
 import {
+  chatChannelsCacheKey,
   convertMessageToTaskUseCase,
   createChannelUseCase,
   createGuestInvitationUseCase,
@@ -115,6 +116,21 @@ export const messagingController = {
       retentionDays: parsed.data.retentionDays,
       topic: parsed.data.topic,
     });
+  },
+
+  async deleteChannel(channelId: string) {
+    const context = await requireRole(["admin", "manager", "employee"]);
+    await assertOrgFeatureEnabledUseCase(context, "team_chat");
+    const uuidCheck = z.string().uuid().safeParse(channelId);
+    if (!uuidCheck.success) throw new ValidationError("Invalid channelId format.");
+    const existing = await messagingRepository.getChannelById(uuidCheck.data, context.orgId);
+    if (!existing) throw new NotFoundError("Channel not found.");
+    if (existing.createdBy !== context.userId && context.role !== "admin") {
+      throw new ForbiddenError("You can only delete channels you created. Admins have master delete.");
+    }
+    await messagingRepository.softDeleteChannel(existing.id, context.orgId);
+    await redisDel(chatChannelsCacheKey(context.orgId, context.userId));
+    return { deleted: true };
   },
 
   async listMessages(searchParams: URLSearchParams) {

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { FolderKanban, Plus, ArrowRight, ShieldAlert } from "lucide-react";
+import { FolderKanban, Plus, ArrowRight, ShieldAlert, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FeatureDisabledCard } from "@/components/ui/FeatureDisabledCard";
@@ -210,9 +210,8 @@ export function ProjectsHub({ role, basePath }: ProjectsHubProps) {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {projects.map((p) => (
-            <Link
+            <div
               key={p.id}
-              href={`${basePath}/${p.id}`}
               className="group rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm hover:border-indigo-400 dark:hover:border-indigo-500 transition-all flex flex-col justify-between"
             >
               <div>
@@ -220,24 +219,47 @@ export function ProjectsHub({ role, basePath }: ProjectsHubProps) {
                   <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800">
                     {p.key}
                   </span>
-                  <span className="text-xs text-slate-400">
-                    {p.taskSeq || 0} issues
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-slate-400">
+                      {p.taskSeq || 0} issues
+                    </span>
+                    {role === "admin" && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (!window.confirm(`Master Delete project "${p.name}"?`)) return;
+                          const res = await fetchWithSession(`/api/v1/projects/${p.id}`, {
+                            method: "DELETE",
+                          });
+                          if (res.ok) await loadProjects();
+                        }}
+                        title="Master Delete Project"
+                        className="rounded p-1 text-slate-400 hover:text-rose-500"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
-                <h3 className="text-base font-semibold text-slate-900 dark:text-white mt-3 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
-                  {p.name}
-                </h3>
-                {p.description && (
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 line-clamp-2">
-                    {p.description}
-                  </p>
-                )}
+                <Link href={`${basePath}/${p.id}`} className="block">
+                  <h3 className="text-base font-semibold text-slate-900 dark:text-white mt-3 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+                    {p.name}
+                  </h3>
+                  {p.description && (
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 line-clamp-2">
+                      {p.description}
+                    </p>
+                  )}
+                </Link>
               </div>
-              <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs font-medium text-indigo-600 dark:text-indigo-400">
+              <Link
+                href={`${basePath}/${p.id}`}
+                className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs font-medium text-indigo-600 dark:text-indigo-400"
+              >
                 <span>Open Project Workspace</span>
                 <ArrowRight className="h-3.5 w-3.5 group-hover:translate-x-0.5 transition-transform" />
-              </div>
-            </Link>
+              </Link>
+            </div>
           ))}
         </div>
       )}

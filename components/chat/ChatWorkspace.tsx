@@ -18,6 +18,7 @@ import {
   Send,
   Target,
   ThumbsUp,
+  Trash2,
   UserPlus,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -501,30 +502,64 @@ export function ChatWorkspace({ role }: ChatWorkspaceProps) {
               </div>
             )}
 
-            <div className="space-y-1">
+            <div className="space-y-1 max-h-48 lg:max-h-none overflow-y-auto">
               <div className="text-[11px] font-bold uppercase text-slate-400">
                 Channels ({channels.length})
               </div>
               {channels.map((ch) => (
-                <button
+                <div
                   key={ch.id}
-                  onClick={() => {
-                    setActiveChannelId(ch.id);
-                    setThreadParent(null);
-                  }}
-                  className={`w-full text-left flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-medium transition ${
+                  className={`group flex items-center gap-1 rounded-xl px-2 py-1.5 text-xs font-medium transition ${
                     activeChannelId === ch.id
                       ? "bg-indigo-600 text-white"
                       : "text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
                   }`}
                 >
-                  {ch.channelType === "private" ? (
-                    <Lock className="h-3.5 w-3.5 shrink-0" />
-                  ) : (
-                    <Hash className="h-3.5 w-3.5 shrink-0" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveChannelId(ch.id);
+                      setThreadParent(null);
+                    }}
+                    className="flex flex-1 min-w-0 items-center gap-2 py-0.5 text-left"
+                  >
+                    {ch.channelType === "private" ? (
+                      <Lock className="h-3.5 w-3.5 shrink-0" />
+                    ) : (
+                      <Hash className="h-3.5 w-3.5 shrink-0" />
+                    )}
+                    <span className="truncate">{ch.name}</span>
+                  </button>
+                  {(role === "admin" || ch.createdBy === myUserId) && channels.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={async (e) => {
+                        e.stopPropagation();
+                        if (!window.confirm(`Delete channel "${ch.name}"?`)) return;
+                        const res = await fetchWithSession(
+                          `/api/v1/chat/channels?channelId=${encodeURIComponent(ch.id)}`,
+                          { method: "DELETE" }
+                        );
+                        if (res.ok) {
+                          if (activeChannelId === ch.id) setActiveChannelId(null);
+                          setStatusNotice("Channel deleted.");
+                          await loadChannels();
+                        } else {
+                          const j = await res.json().catch(() => ({}));
+                          setError(j?.error || "Could not delete channel.");
+                        }
+                      }}
+                      title={role === "admin" ? "Master Delete Channel" : "Delete Channel"}
+                      className={`rounded p-1 transition ${
+                        activeChannelId === ch.id
+                          ? "text-white/70 hover:text-white"
+                          : "text-slate-400 hover:text-rose-500"
+                      }`}
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
                   )}
-                  <span className="truncate">{ch.name}</span>
-                </button>
+                </div>
               ))}
             </div>
 
@@ -724,6 +759,25 @@ export function ChatWorkspace({ role }: ChatWorkspaceProps) {
                           >
                             <Bookmark className="h-3.5 w-3.5" />
                           </button>
+                          {(role === "admin" || m.senderId === myUserId) && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const res = await fetchWithSession(
+                                  `/api/v1/chat/messages?messageId=${encodeURIComponent(m.id)}`,
+                                  { method: "DELETE" }
+                                );
+                                if (res.ok) {
+                                  setStatusNotice("Message deleted.");
+                                  await loadMessages();
+                                }
+                              }}
+                              title={role === "admin" ? "Master Delete Message" : "Delete My Message"}
+                              className="hover:text-rose-500"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
                         </div>
                       </div>
 

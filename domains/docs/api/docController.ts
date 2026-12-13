@@ -2,7 +2,7 @@ import { z } from "zod";
 import { requireRole } from "@/shared/middleware/rbacGuard";
 import { assertOrgFeatureEnabledUseCase } from "@/domains/featureFlags";
 import { checkRateLimit } from "@/infrastructure/redis/redisClient";
-import { RateLimitError, ValidationError } from "@/shared/errors/domainErrors";
+import { ForbiddenError, NotFoundError, RateLimitError, ValidationError } from "@/shared/errors/domainErrors";
 import { notifyWorkspaceUsersUseCase } from "@/domains/notifications";
 import { docRepository } from "../repository/docRepository";
 import {
@@ -101,7 +101,7 @@ export const docController = {
   },
 
   async deleteSpace(spaceId: string) {
-    const context = await requireRole(["admin", "manager"]);
+    const context = await requireRole(["admin"]);
     await assertOrgFeatureEnabledUseCase(context, "docs_wiki");
     await docRepository.softDeleteSpace(spaceId, context.orgId);
     return { deleted: true };
@@ -146,8 +146,13 @@ export const docController = {
   },
 
   async deletePage(pageId: string) {
-    const context = await requireRole(["admin", "manager"]);
+    const context = await requireRole(["admin", "manager", "employee"]);
     await assertOrgFeatureEnabledUseCase(context, "docs_wiki");
+    const page = await docRepository.getPageById(pageId, context.orgId);
+    if (!page) throw new NotFoundError("Doc page not found.");
+    if (context.role !== "admin" && page.createdBy !== context.userId) {
+      throw new ForbiddenError("You can only delete pages you created. Admins have master delete.");
+    }
     await docRepository.softDeletePage(pageId, context.orgId);
     return { deleted: true };
   },

@@ -36,3 +36,13 @@ export async function PATCH(request: NextRequest) {
     return handleAuthError(error);
   }
 }
+
+export async function DELETE(request: NextRequest) {
+  try {
+    const requestId = request.nextUrl.searchParams.get("requestId") ?? "";
+    const data = await serviceDeskController.deleteRequest(requestId);
+    return jsonNoCache({ success: true, data });
+  } catch (error) {
+    return handleAuthError(error);
+  }
+}

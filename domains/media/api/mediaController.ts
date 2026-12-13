@@ -7,6 +7,7 @@ import { mediaRepository } from "../repository/mediaRepository";
 import {
   completeClipPlaybackUseCase,
   createClipUploadUseCase,
+  deleteClipUseCase,
   getClipPlaybackUrlUseCase,
   startHuddleUseCase,
   updateHuddleParticipationUseCase,
@@ -116,5 +117,15 @@ export const mediaController = {
     const parsed = CompletePlaybackSchema.safeParse(body);
     if (!parsed.success) throw new ValidationError(parsed.error.issues[0]?.message || "Invalid playback payload.");
     return completeClipPlaybackUseCase(context, parsed.data);
+  },
+
+  async deleteClip(clipId: string) {
+    const context = await requireRole(["admin", "manager", "employee"]);
+    await assertOrgFeatureEnabledUseCase(context, "ephemeral_clips");
+    const uuidCheck = z.string().uuid().safeParse(clipId);
+    if (!uuidCheck.success) {
+      throw new ValidationError("Invalid clip ID format.");
+    }
+    return deleteClipUseCase(context, uuidCheck.data);
   },
 };

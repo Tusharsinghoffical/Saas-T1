@@ -25,6 +25,7 @@ export interface DocPage {
   position: number;
   isTemplate: boolean;
   linkedTaskIds: string[];
+  createdBy?: string | null;
   createdAt: string;
   updatedAt: string;
 }

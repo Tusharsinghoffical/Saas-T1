@@ -39,6 +39,7 @@ interface DocPage {
   contentHtml: string;
   contentMarkdown: string;
   linkedTaskIds: string[];
+  createdBy?: string | null;
   updatedAt: string;
 }
 
@@ -54,6 +55,7 @@ interface DocVersion {
 interface DocComment {
   id: string;
   page_id: string;
+  user_id?: string | null;
   anchor_text?: string | null;
   body: string;
   created_at: string;
@@ -151,6 +153,7 @@ export function DocsWorkspace({ role }: { role: "admin" | "manager" | "employee"
   const [comments, setComments] = useState<DocComment[]>([]);
   const [whiteboards, setWhiteboards] = useState<WhiteboardItem[]>([]);
   const [members, setMembers] = useState<MemberOption[]>([]);
+  const [currentUserId, setCurrentUserId] = useState<string>("");
   const [activeTab, setActiveTab] = useState<"editor" | "versions" | "whiteboard">("editor");
   const [editorMode, setEditorMode] = useState<"write" | "preview">("write");
 
@@ -288,6 +291,12 @@ export function DocsWorkspace({ role }: { role: "admin" | "manager" | "employee"
 
   useEffect(() => {
     loadSpaces();
+    fetchWithSession("/api/v1/user/profile", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (j?.data?.id) setCurrentUserId(j.data.id);
+      })
+      .catch(() => {});
     fetchWithSession("/api/v1/org/members", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => {
@@ -645,9 +654,33 @@ export function DocsWorkspace({ role }: { role: "admin" | "manager" | "employee"
         {/* Left Sidebar: Spaces & Pages */}
         <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900/60 lg:col-span-3">
           <div>
-            <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Folder / Space
-            </h2>
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Folder / Space
+              </h2>
+              {role === "admin" && selectedSpaceId && spaces.length > 1 && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!window.confirm("Master Delete this folder and all its pages?")) return;
+                    const res = await fetchWithSession(
+                      `/api/v1/docs/spaces?spaceId=${encodeURIComponent(selectedSpaceId)}`,
+                      { method: "DELETE" }
+                    );
+                    if (res.ok) {
+                      setSelectedSpaceId("");
+                      setStatusMsg("Folder deleted.");
+                      await loadSpaces();
+                    }
+                  }}
+                  title="Master Delete Space"
+                  className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                >
+                  <Trash2 className="h-3 w-3" />
+                  Delete
+                </button>
+              )}
+            </div>
             <select
               value={selectedSpaceId}
               onChange={(e) => setSelectedSpaceId(e.target.value)}
@@ -764,14 +797,16 @@ export function DocsWorkspace({ role }: { role: "admin" | "manager" | "employee"
                   >
                     {p.title}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDeletePage(p.id)}
-                    className="ml-2 text-slate-400 hover:text-rose-500"
-                    title="Delete page"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                  {(role === "admin" || p.createdBy === currentUserId) && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeletePage(p.id)}
+                      className="ml-2 text-slate-400 hover:text-rose-500"
+                      title={role === "admin" ? "Master Delete Page" : "Delete My Note"}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                 </div>
               ))}
               {visiblePages.length === 0 && (
@@ -1043,9 +1078,25 @@ export function DocsWorkspace({ role }: { role: "admin" | "manager" | "employee"
                 <p className="text-slate-800 dark:text-slate-200">
                   {renderFormattedDocText(c.body)}
                 </p>
-                <p className="mt-1 text-[10px] text-slate-500">
-                  {new Date(c.created_at).toLocaleString()}
-                </p>
+                <div className="mt-1 flex items-center justify-between text-[10px] text-slate-500">
+                  <span>{new Date(c.created_at).toLocaleString()}</span>
+                  {(role === "admin" || c.user_id === currentUserId) && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const res = await fetchWithSession(
+                          `/api/v1/docs/comments?commentId=${encodeURIComponent(c.id)}`,
+                          { method: "DELETE" }
+                        );
+                        if (res.ok && selectedPage) await loadPageDetails(selectedPage.id);
+                      }}
+                      title={role === "admin" ? "Master Delete Comment" : "Delete My Comment"}
+                      className="text-slate-400 hover:text-rose-500"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
               </div>
             ))}
             {comments.length === 0 && (

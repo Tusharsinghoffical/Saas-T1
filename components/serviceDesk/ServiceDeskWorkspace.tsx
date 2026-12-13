@@ -11,6 +11,7 @@ import {
   MessageSquare,
   Plus,
   Radio,
+  Trash2,
 } from "lucide-react";
 import { SupportedLocale, t } from "@/shared/i18n/translations";
 import { FeatureDisabledCard } from "@/components/ui/FeatureDisabledCard";
@@ -26,6 +27,7 @@ interface QueueItem {
 interface RequestItem {
   id: string;
   queue_id: string;
+  requester_id?: string | null;
   subject: string;
   description: string;
   priority: "low" | "medium" | "high" | "urgent";
@@ -54,6 +56,7 @@ export function ServiceDeskWorkspace({ role }: { role: "admin" | "manager" | "em
   const [requests, setRequests] = useState<RequestItem[]>([]);
   const [selectedReqId, setSelectedReqId] = useState("");
   const [comments, setComments] = useState<CommentItem[]>([]);
+  const [currentUserId, setCurrentUserId] = useState("");
 
   const [flagMsg, setFlagMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -149,6 +152,12 @@ export function ServiceDeskWorkspace({ role }: { role: "admin" | "manager" | "em
 
   useEffect(() => {
     loadAll();
+    fetchWithSession("/api/v1/user/profile", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (j?.data?.id) setCurrentUserId(j.data.id);
+      })
+      .catch(() => {});
   }, [loadAll]);
 
   useEffect(() => {
@@ -401,7 +410,30 @@ export function ServiceDeskWorkspace({ role }: { role: "admin" | "manager" | "em
               {isAgent ? "Create Help Request" : "Ask for Help"}
             </h2>
             <div>
-              <label className="mb-1 block text-[11px] text-slate-500">Category</label>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <label className="block text-[11px] text-slate-500">Category</label>
+                {role === "admin" && reqQueueId && queues.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!window.confirm("Master Delete this support category?")) return;
+                      const res = await fetchWithSession(
+                        `/api/v1/service-desk/queues?queueId=${encodeURIComponent(reqQueueId)}`,
+                        { method: "DELETE" }
+                      );
+                      if (res.ok) {
+                        setReqQueueId("");
+                        setStatusMsg("Category deleted.");
+                        await loadAll();
+                      }
+                    }}
+                    title="Master Delete Category"
+                    className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-rose-500 hover:underline"
+                  >
+                    <Trash2 className="h-3 w-3" /> Delete category
+                  </button>
+                )}
+              </div>
               <select
                 value={reqQueueId}
                 onChange={(e) => setReqQueueId(e.target.value)}
@@ -508,11 +540,10 @@ export function ServiceDeskWorkspace({ role }: { role: "admin" | "manager" | "em
             {isAgent ? `All Help Requests (${requests.length})` : `My Requests (${requests.length})`}
           </h2>
           {requests.map((r) => (
-            <button
+            <div
               key={r.id}
-              type="button"
               onClick={() => setSelectedReqId(r.id)}
-              className={`w-full rounded-xl border p-3 text-left text-xs transition ${
+              className={`w-full cursor-pointer rounded-xl border p-3 text-left text-xs transition ${
                 r.id === selectedReqId
                   ? "border-indigo-500 bg-indigo-50/70 dark:bg-indigo-500/10"
                   : "border-slate-200 bg-slate-50/70 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-950/70"
@@ -520,9 +551,32 @@ export function ServiceDeskWorkspace({ role }: { role: "admin" | "manager" | "em
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="font-semibold text-slate-900 dark:text-white truncate">{r.subject}</span>
-                <span className="rounded px-1.5 py-0.5 text-[10px] font-semibold bg-indigo-500/15 text-indigo-700 dark:text-indigo-300">
-                  {STATUS_LABELS[r.status] || r.status}
-                </span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="rounded px-1.5 py-0.5 text-[10px] font-semibold bg-indigo-500/15 text-indigo-700 dark:text-indigo-300">
+                    {STATUS_LABELS[r.status] || r.status}
+                  </span>
+                  {(role === "admin" || r.requester_id === currentUserId) && (
+                    <button
+                      type="button"
+                      onClick={async (e) => {
+                        e.stopPropagation();
+                        const res = await fetchWithSession(
+                          `/api/v1/service-desk/requests?requestId=${encodeURIComponent(r.id)}`,
+                          { method: "DELETE" }
+                        );
+                        if (res.ok) {
+                          if (selectedReqId === r.id) setSelectedReqId("");
+                          setStatusMsg("Help request deleted.");
+                          await loadAll();
+                        }
+                      }}
+                      title={role === "admin" ? "Master Delete Request" : "Delete My Request"}
+                      className="rounded p-1 text-slate-400 hover:text-rose-500"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
               </div>
               <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
                 <span className="flex items-center gap-1 capitalize">
@@ -541,7 +595,7 @@ export function ServiceDeskWorkspace({ role }: { role: "admin" | "manager" | "em
                   </span>
                 )}
               </div>
-            </button>
+            </div>
           ))}
           {requests.length === 0 && (
             <p className="py-6 text-center text-xs text-slate-500">

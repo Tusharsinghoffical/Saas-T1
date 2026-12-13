@@ -161,7 +161,7 @@ export default function EmployeeLayout({
     : "EM";
 
   return (
-    <div className="flex min-h-screen bg-slate-50/70 dark:bg-slate-950">
+    <div className="flex min-h-screen w-full overflow-x-hidden bg-slate-50/70 dark:bg-slate-950">
       {/* ── Desktop Collapsible Sidebar ── */}
       <DashboardSidebar
         role="employee"
@@ -186,8 +186,8 @@ export default function EmployeeLayout({
           userId={employeeInfo?.id}
         />
 
-        <main className="flex-1 p-4 pb-24 sm:p-6 sm:pb-10 lg:p-8">
-          <div className="mx-auto w-full max-w-7xl">{children}</div>
+        <main className="flex-1 min-w-0 p-3 pb-24 sm:p-6 sm:pb-10 lg:p-8">
+          <div className="mx-auto w-full max-w-7xl min-w-0">{children}</div>
         </main>
 
         {/* ── Mobile Floating Glassmorphic Bottom Navigation Bar ── */}

@@ -36,3 +36,13 @@ export async function PATCH(request: NextRequest) {
     return handleAuthError(error);
   }
 }
+
+export async function DELETE(request: NextRequest) {
+  try {
+    const channelId = request.nextUrl.searchParams.get("channelId") ?? "";
+    const data = await messagingController.deleteChannel(channelId);
+    return jsonNoCache({ success: true, data });
+  } catch (error) {
+    return handleAuthError(error);
+  }
+}

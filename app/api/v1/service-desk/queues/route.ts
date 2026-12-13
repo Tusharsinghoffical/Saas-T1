@@ -26,3 +26,13 @@ export async function POST(request: NextRequest) {
     return handleAuthError(error);
   }
 }
+
+export async function DELETE(request: NextRequest) {
+  try {
+    const queueId = request.nextUrl.searchParams.get("queueId") ?? "";
+    const data = await serviceDeskController.deleteQueue(queueId);
+    return jsonNoCache({ success: true, data });
+  } catch (error) {
+    return handleAuthError(error);
+  }
+}

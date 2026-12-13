@@ -99,6 +99,7 @@ function mapPage(r: any): DocPage {
     position: Number(r.position || 0),
     isTemplate: Boolean(r.is_template),
     linkedTaskIds: r.linked_task_ids || [],
+    createdBy: r.created_by ?? null,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   };
