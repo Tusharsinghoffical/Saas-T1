@@ -4,7 +4,7 @@ import {
 } from "@/infrastructure/supabase/supabaseServer";
 import { logger } from "@/infrastructure/logger/logger";
 import { UserProfile } from "../entities/UserProfile";
-import { ValidationError } from "@/shared/errors/domainErrors";
+import { RateLimitError, ValidationError } from "@/shared/errors/domainErrors";
 
 export interface IUserRepository {
   getProfileById(userId: string): Promise<UserProfile | null>;
@@ -1030,7 +1030,14 @@ export class SupabaseUserRepository implements IUserRepository {
       return { success: true, message: `Mock invite sent to ${email}` };
     }
 
-    const adminClient = createAdminClient();
+    let adminClient: any;
+    try {
+      adminClient = createAdminClient();
+    } catch {
+      throw new ValidationError(
+        "Email invitations require SUPABASE_SERVICE_ROLE_KEY on the server. Switch to 'Create Login Credentials' (with a password) to add this member immediately."
+      );
+    }
     const appUrl =
       process.env.NEXT_PUBLIC_APP_URL || "https://saas-t1.tasqoneworkos.workers.dev";
     const redirectTo = `${appUrl}/accept-invite`;
@@ -1051,7 +1058,19 @@ export class SupabaseUserRepository implements IUserRepository {
       });
 
     if (inviteError) {
-      throw new Error(
+      const msg = (inviteError.message || "").toLowerCase();
+      if (msg.includes("rate limit") || msg.includes("rate_limit") || msg.includes("429")) {
+        throw new RateLimitError(
+          "Email invite rate limit exceeded. Tip: Use 'Create Login Credentials' (set a password) to add this member immediately without sending an email.",
+          60
+        );
+      }
+      if (msg.includes("already registered") || msg.includes("already exists")) {
+        throw new ValidationError(
+          "A user with this email already exists. Use 'Create Login Credentials' (with a password) to link or update their workspace access."
+        );
+      }
+      throw new ValidationError(
         inviteError.message || "Failed to dispatch employee invitation."
       );
     }
