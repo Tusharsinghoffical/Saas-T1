@@ -58,7 +58,25 @@ export async function sendSlackNotification({
       ],
     };
 
-    const res = await fetch(webhookUrl, {
+    let parsedWebhook: URL;
+    try {
+      parsedWebhook = new URL(webhookUrl);
+    } catch {
+      return { success: false, error: "Invalid Slack webhook URL." };
+    }
+
+    if (
+      parsedWebhook.protocol !== "https:" ||
+      (parsedWebhook.hostname !== "hooks.slack.com" &&
+        parsedWebhook.hostname !== "hooks.slack-gov.com")
+    ) {
+      return {
+        success: false,
+        error: "Slack webhook URL must use HTTPS on hooks.slack.com.",
+      };
+    }
+
+    const res = await fetch(parsedWebhook.toString(), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),

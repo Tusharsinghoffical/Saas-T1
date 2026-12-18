@@ -43,7 +43,16 @@ export async function createEmployeeUserUseCase(
     throw new ValidationError("Full Name must be at least 2 characters.");
   }
 
-  if (!input.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email)) {
+  const trimmedEmail = input.email?.trim() || "";
+  const atIdx = trimmedEmail.indexOf("@");
+  const dotIdx = atIdx > 0 ? trimmedEmail.indexOf(".", atIdx + 2) : -1;
+  if (
+    !trimmedEmail ||
+    trimmedEmail.includes(" ") ||
+    atIdx <= 0 ||
+    dotIdx <= atIdx + 1 ||
+    dotIdx === trimmedEmail.length - 1
+  ) {
     throw new ValidationError("A valid email address is required.");
   }
 

@@ -96,13 +96,17 @@ export interface TaskDetailProps {
   onTaskDeleted?: (taskId: string) => void;
 }
 
+function matchesHost(host: string, domain: string): boolean {
+  return host === domain || host.endsWith(`.${domain}`);
+}
+
 // Helper to identify platform type & branding
 function getPlatformInfo(url: string) {
   try {
     const parsed = new URL(url.startsWith("http") ? url : `https://${url}`);
     const host = parsed.hostname.toLowerCase();
 
-    if (host.includes("drive.google.com") || host.includes("docs.google.com")) {
+    if (matchesHost(host, "drive.google.com") || matchesHost(host, "docs.google.com")) {
       return {
         name: "Google Drive",
         color:
@@ -110,7 +114,7 @@ function getPlatformInfo(url: string) {
         icon: Globe,
       };
     }
-    if (host.includes("figma.com")) {
+    if (matchesHost(host, "figma.com")) {
       return {
         name: "Figma",
         color:
@@ -118,14 +122,14 @@ function getPlatformInfo(url: string) {
         icon: Sparkles,
       };
     }
-    if (host.includes("github.com") || host.includes("gitlab.com")) {
+    if (matchesHost(host, "github.com") || matchesHost(host, "gitlab.com")) {
       return {
         name: "GitHub / Repo",
         color: "bg-slate-800 text-slate-200 border-slate-700",
         icon: FileCode,
       };
     }
-    if (host.includes("notion.so") || host.includes("notion.site")) {
+    if (matchesHost(host, "notion.so") || matchesHost(host, "notion.site")) {
       return {
         name: "Notion",
         color:
@@ -134,9 +138,9 @@ function getPlatformInfo(url: string) {
       };
     }
     if (
-      host.includes("loom.com") ||
-      host.includes("youtube.com") ||
-      host.includes("vimeo.com")
+      matchesHost(host, "loom.com") ||
+      matchesHost(host, "youtube.com") ||
+      matchesHost(host, "vimeo.com")
     ) {
       return {
         name: "Video / Loom",
@@ -145,7 +149,7 @@ function getPlatformInfo(url: string) {
         icon: Video,
       };
     }
-    if (host.includes("dropbox.com") || host.includes("box.com")) {
+    if (matchesHost(host, "dropbox.com") || matchesHost(host, "box.com")) {
       return {
         name: "Cloud Storage",
         color:

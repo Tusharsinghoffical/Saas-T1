@@ -2,6 +2,8 @@ name: Scheduled Cron Triggers (Weekly)
 on:
   schedule:
     - cron: '0 8 * * 1'   # weekly Monday 8am UTC — weekly-summary
+permissions: {}
+
 jobs:
   trigger:
     runs-on: ubuntu-latest

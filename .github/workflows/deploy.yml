@@ -8,6 +8,9 @@ on:
 # Zero-AWS Compliance: Strictly no AWS dependencies.
 # Uses Render for Docker runtime, Cloudflare for CDN/R2, and Supabase for PostgreSQL.
 
+permissions:
+  contents: read
+
 jobs:
   validate-and-build:
     name: Lint, Typecheck, Test & Docker Build

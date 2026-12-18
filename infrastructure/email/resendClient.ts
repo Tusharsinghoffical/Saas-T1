@@ -120,7 +120,7 @@ function escapeHtml(str: string): string {
 function sanitizeMessage(msg: string): string {
   if (!msg) return "";
   // If plain text (no HTML tags), escape entities and convert newlines
-  if (!/<[a-z][\s\S]*>/i.test(msg)) {
+  if (!/<[a-z][^>]*>/i.test(msg)) {
     return escapeHtml(msg).replace(/\n/g, "<br/>");
   }
   // If rich HTML: use sanitize-html with explicit allowlist.

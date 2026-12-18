@@ -2,6 +2,8 @@ name: Scheduled Cron Triggers (Daily)
 on:
   schedule:
     - cron: '0 3 * * *'   # daily 3am UTC — r2-cleanup, quota-alert, email-retry
+permissions: {}
+
 jobs:
   trigger:
     runs-on: ubuntu-latest
