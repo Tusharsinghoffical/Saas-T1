@@ -4,5 +4,3 @@ Disallow: /manager/
 Disallow: /employee/
 Disallow: /api/
 Allow: /
-
-Sitemap: https://tasqone.com/sitemap.xml

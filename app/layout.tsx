@@ -22,9 +22,9 @@ export const metadata: Metadata = {
   metadataBase: new URL(
     process.env.NEXT_PUBLIC_APP_URL || "https://saas-t1.tasqoneworkos.workers.dev"
   ),
-  title: "TASQ-ONE — Multi-Tenant Work OS for SMBs",
+  title: "TASQ-ONE | All-in-One Business Workspace",
   description:
-    "AI-assisted multi-tenant SaaS task management platform for small and medium businesses.",
+    "Affordable team collaboration, project management, team chat, docs, quick calls, and AI-powered business operations in one centralized workspace.",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
@@ -37,24 +37,28 @@ export const metadata: Metadata = {
     apple: "/icon-192.png",
   },
   openGraph: {
-    title: "TASQ-ONE — Multi-Tenant Work OS for SMBs",
+    title: "TASQ-ONE | Business Management Platform",
     description:
-      "AI-assisted multi-tenant SaaS task management platform for small and medium businesses.",
+      "Manage projects, teams, tasks, chat, docs, and workflows in one centralized workspace.",
+    url: "https://saas-t1.tasqoneworkos.workers.dev/",
+    siteName: "TASQ-ONE",
+    type: "website",
+    locale: "en_US",
     images: [
       {
-        url: "/ONE.png",
-        width: 500,
-        height: 500,
-        alt: "TASQ-ONE Brand Logo Thumbnail",
+        url: "/og-image.png",
+        width: 1200,
+        height: 630,
+        alt: "TASQ-ONE Business Management Platform",
       },
     ],
   },
   twitter: {
-    card: "summary",
-    title: "TASQ-ONE — Multi-Tenant Work OS",
+    card: "summary_large_image",
+    title: "TASQ-ONE | Business Management Platform",
     description:
-      "AI-assisted multi-tenant SaaS task management platform for small and medium businesses.",
-    images: ["/ONE.png"],
+      "Manage projects, teams, tasks, chat, docs, and workflows in one centralized workspace.",
+    images: ["/og-image.png"],
   },
 };
 
