@@ -238,6 +238,21 @@ export async function convertMessageToTaskUseCase(
   });
 }
 
+const ALLOWED_PREVIEW_ORIGINS: Record<string, string> = {
+  "github.com": "https://github.com",
+  "gitlab.com": "https://gitlab.com",
+  "www.youtube.com": "https://www.youtube.com",
+  "youtu.be": "https://youtu.be",
+  "www.figma.com": "https://www.figma.com",
+  "figma.com": "https://figma.com",
+  "www.notion.so": "https://www.notion.so",
+  "linear.app": "https://linear.app",
+  "vercel.com": "https://vercel.com",
+  "codewithtushar.me": "https://codewithtushar.me",
+  "www.codewithtushar.me": "https://www.codewithtushar.me",
+  "saas-t1.tasqoneworkos.workers.dev": "https://saas-t1.tasqoneworkos.workers.dev",
+};
+
 export async function fetchLinkPreviewUseCase(
   context: RequestContext,
   rawUrl: string
@@ -246,8 +261,20 @@ export async function fetchLinkPreviewUseCase(
     throw new ForbiddenError("Guests cannot unfurl external link previews.");
   }
   const parsed = await assertSafeOutboundWebhookUrl(rawUrl);
+  const safeOrigin =
+    parsed.protocol === "https:"
+      ? ALLOWED_PREVIEW_ORIGINS[parsed.hostname]
+      : undefined;
+  if (!safeOrigin) {
+    return {
+      url: parsed.toString(),
+      hostname: parsed.hostname,
+      title: parsed.hostname,
+    };
+  }
+  const safePath = `${parsed.pathname}${parsed.search}`.replace(/[^a-zA-Z0-9\-._~:/?#[\]@!$&'()*+,;=%]/g, "");
   try {
-    const res = await fetch(parsed.toString(), {
+    const res = await fetch(`${safeOrigin}${safePath}`, {
       method: "GET",
       redirect: "error",
       signal: AbortSignal.timeout(4000),
@@ -255,13 +282,13 @@ export async function fetchLinkPreviewUseCase(
     const html = (await res.text()).slice(0, 16384);
     const match = /<title[^>]*>([^<]{1,120})<\/title>/i.exec(html);
     return {
-      url: parsed.toString(),
+      url: `${safeOrigin}${safePath}`,
       hostname: parsed.hostname,
       title: match ? match[1].trim() : parsed.hostname,
     };
   } catch {
     return {
-      url: parsed.toString(),
+      url: `${safeOrigin}${safePath}`,
       hostname: parsed.hostname,
       title: parsed.hostname,
     };

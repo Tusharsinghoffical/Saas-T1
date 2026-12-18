@@ -63,8 +63,14 @@ export function sanitizeMessageBody(raw: string): string {
       `Message exceeds maximum length of ${MESSAGING_LIMITS.MAX_MESSAGE_LENGTH} characters.`
     );
   }
-  // Strip raw <script> tags defensively
-  return trimmed.replace(/<\s*\/?\s*script[^>]*>/gi, "");
+  // Strip raw <script> tags defensively until fixed point
+  let cleaned = trimmed;
+  let prev: string;
+  do {
+    prev = cleaned;
+    cleaned = cleaned.replace(/<\s*\/?\s*script[^>]*>/gi, "");
+  } while (cleaned !== prev);
+  return cleaned;
 }
 
 export function extractMentionedHandles(body: string): string[] {

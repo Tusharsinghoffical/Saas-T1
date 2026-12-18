@@ -117,10 +117,24 @@ function escapeHtml(str: string): string {
     .replace(/'/g, "&#039;");
 }
 
+function hasHtmlTag(str: string): boolean {
+  let idx = str.indexOf("<");
+  while (idx !== -1 && idx + 1 < str.length) {
+    const code = str.charCodeAt(idx + 1);
+    const isAsciiLetter =
+      (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
+    if (isAsciiLetter) {
+      return str.indexOf(">", idx + 2) !== -1;
+    }
+    idx = str.indexOf("<", idx + 1);
+  }
+  return false;
+}
+
 function sanitizeMessage(msg: string): string {
   if (!msg) return "";
   // If plain text (no HTML tags), escape entities and convert newlines
-  if (!/<[a-z][^>]*>/i.test(msg)) {
+  if (!hasHtmlTag(msg)) {
     return escapeHtml(msg).replace(/\n/g, "<br/>");
   }
   // If rich HTML: use sanitize-html with explicit allowlist.

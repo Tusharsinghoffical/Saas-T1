@@ -95,11 +95,12 @@ export function sanitizeDocHtml(rawHtml: string): string {
 }
 
 export function slugifyDocTitle(title: string): string {
-  const base = title
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 80);
+  const normalized = title.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  let start = 0;
+  while (start < normalized.length && normalized[start] === "-") start++;
+  let end = normalized.length;
+  while (end > start && normalized[end - 1] === "-") end--;
+  const base = normalized.slice(start, end).slice(0, 80);
   return base || `doc-${Date.now()}`;
 }
 

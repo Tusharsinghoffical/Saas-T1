@@ -38,7 +38,9 @@ export function decryptSecret(ciphertext: string): string {
 }
 
 export function hashToken(token: string): string {
-  return crypto.createHash("sha256").update(token).digest("hex");
+  return crypto
+    .scryptSync(token, "tasq-one-token-salt-v1", 32, { N: 16384, r: 8, p: 1 })
+    .toString("hex");
 }
 
 export function generateScopedApiKey(): {
