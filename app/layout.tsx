@@ -53,7 +53,7 @@ export const metadata: Metadata = {
   creator: "Tushar Singh",
   publisher: "TASQ-ONE",
   verification: {
-    google: "qZ-rRWzshE2tLeyNSNHPhDpDsyMHFQUqyXxvNZLoxbY",
+    google: "iEynzvZDSUHGlZnqwk5b53KJlvxv6JEgcHZ3OjdHYHo",
   },
   robots: {
     index: true,
