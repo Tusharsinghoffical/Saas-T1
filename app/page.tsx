@@ -151,20 +151,24 @@ const BENTO_FEATURES = [
 
 const FAQS = [
   {
-    q: "How is each company's workspace kept separate?",
-    a: "Every company's data is isolated at the database level so members only ever access their own organization's tasks, docs, and messages.",
+    q: "Is TASQ-ONE an affordable alternative to Slack and Atlassian (Jira/Confluence)?",
+    a: "Yes. TASQ-ONE brings together ~90% of the core team chat, project tracking, Kanban boards, docs, AI task decomposition, and workflow capabilities from Slack and Atlassian into one centralized, cost-effective platform.",
   },
   {
-    q: "What changes when I update My Profile?",
-    a: "Saving your name, email, designation, phone, department, or bio updates PostgreSQL and Auth immediately and syncs across your sidebar, header, and team directory.",
+    q: "What problem does TASQ-ONE solve for startups, small businesses, and freelancers?",
+    a: "Small businesses and freelancers often cannot afford multiple expensive enterprise subscriptions just to manage teams and daily operations. TASQ-ONE replaces those fragmented tools with one accessible, AI-powered Work OS.",
   },
   {
-    q: "Can Employees see Admin tools or other people's private tasks?",
-    a: "No. Every portal and search result is tailored by role—Employees only see their own assigned work, accessible channels, and shared docs.",
+    q: "How does TASQ-ONE protect organizational data and separate roles?",
+    a: "TASQ-ONE uses a multi-tenant SaaS architecture with PostgreSQL Row-Level Security (RLS) for strict data isolation and Role-Based Access Control (RBAC) with separate permissions for Admins, Managers, HR, and Team Members.",
   },
   {
-    q: "Are Quick Calls or voice clips recorded?",
-    a: "Never. Quick Calls run peer-to-peer with zero server recording, and voice clips auto-delete after playback or expiry.",
+    q: "क्या TASQ-ONE हिंदी में और छोटे बिजनेस के लिए उपलब्ध है? (Is it suitable for Indian & Hindi-speaking teams?)",
+    a: "हाँ, TASQ-ONE छोटे बिजनेस, स्टार्टअप्स और फ्रीलांसर के लिए बनाया गया है—यह Slack और Atlassian (Jira) का सस्ता और आसान विकल्प (alternative) है जिसमें AI टास्क जनरेशन, Kanban बोर्ड, टीम चैट और प्राइवेट क्विक कॉल्स सब एक साथ मिलते हैं।",
+  },
+  {
+    q: "What changes when I update My Profile, and are Quick Calls recorded?",
+    a: "Saving your name, email, designation, department, or bio updates PostgreSQL and Auth immediately across your sidebar and team directory. Quick Calls are peer-to-peer with zero server recording or AI scanning.",
   },
 ];
 
@@ -172,6 +176,18 @@ export default function HomePage() {
   const [selectedRole, setSelectedRole] = useState<RoleKey>("admin");
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const activeRole = ROLE_EXPERIENCE[selectedRole];
+  const faqSchema = {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: FAQS.map((item) => ({
+      "@type": "Question",
+      name: item.q,
+      acceptedAnswer: {
+        "@type": "Answer",
+        text: item.a,
+      },
+    })),
+  };
 
   return (
     <div className="min-h-screen overflow-x-clip bg-white text-slate-900 selection:bg-indigo-500/20">
@@ -409,6 +425,89 @@ export default function HomePage() {
                 </div>
               );
             })}
+          </div>
+        </div>
+      </section>
+
+      {/* 3B. AFFORDABLE ALTERNATIVE TO SLACK & ATLASSIAN (ENGLISH + HINDI SEO / AEO / GEO) */}
+      <section className="border-t border-slate-200/80 bg-white py-14 sm:py-20">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
+        />
+        <div className="mx-auto max-w-7xl space-y-10 px-4 sm:px-6 lg:px-8">
+          <div className="grid gap-8 lg:grid-cols-12 lg:items-start">
+            <div className="space-y-4 lg:col-span-7">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-700">
+                <Sparkles className="h-3.5 w-3.5" />
+                Alternative to Slack &amp; Atlassian • ~90% Core Parity
+              </span>
+              <h2 className="text-2xl font-black tracking-tight text-slate-950 sm:text-3xl">
+                TASQ-ONE – Affordable AI-Powered Business Management &amp; Collaboration Platform
+              </h2>
+              <p className="text-xs leading-relaxed text-slate-600 sm:text-sm">
+                TASQ-ONE is an all-in-one business management and team collaboration platform built
+                for small businesses, startups, freelancers, and growing organizations that need
+                powerful workplace tools without expensive enterprise subscriptions to multiple tools
+                like Slack and Atlassian.
+              </p>
+              <p className="text-xs leading-relaxed text-slate-600 sm:text-sm">
+                <strong>The Problem It Solves:</strong> Small businesses and freelancers should not
+                have to invest in multiple costly subscriptions just to manage teams, projects,
+                communication, and daily operations. TASQ-ONE brings approximately 90% of the core
+                workplace functionalities into one centralized, user-friendly Work Operating System
+                (Work OS).
+              </p>
+              <div className="grid gap-3 pt-2 sm:grid-cols-2">
+                <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-4 text-xs">
+                  <p className="font-bold text-slate-900">Our Vision</p>
+                  <p className="mt-1 leading-relaxed text-slate-600">
+                    Make powerful business management and collaboration technology accessible and
+                    affordable for teams of every size—from freelancers to growing companies.
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-4 text-xs">
+                  <p className="font-bold text-slate-900">Our Objective</p>
+                  <p className="mt-1 leading-relaxed text-slate-600">
+                    Streamline complex projects with AI-powered task generation and decomposition,
+                    multi-tenant SaaS isolation, RBAC, and PostgreSQL Row-Level Security (RLS).
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-4 rounded-3xl border border-slate-200 bg-slate-50 p-6 lg:col-span-5">
+              <h3 className="text-sm font-bold text-slate-900">
+                Key Features &amp; Capabilities
+              </h3>
+              <ul className="grid gap-2 text-xs text-slate-700 sm:grid-cols-1">
+                {[
+                  "Unified workspace for team collaboration and business operations",
+                  "Team communication, channels, DMs, and @mention alerts",
+                  "Project and task management with Kanban boards and workflow tracking",
+                  "AI-powered task generation and project decomposition",
+                  "Multi-tenant SaaS architecture for independent company workspaces",
+                  "Advanced Role-Based Access Control (Admin, Manager, HR, Team Member)",
+                  "PostgreSQL Row-Level Security (RLS) for strict organizational data protection",
+                ].map((cap) => (
+                  <li key={cap} className="flex items-start gap-2">
+                    <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                    <span>{cap}</span>
+                  </li>
+                ))}
+              </ul>
+              <div className="rounded-2xl border border-indigo-200/80 bg-white p-4 text-xs">
+                <p className="font-bold text-indigo-700">
+                  हिंदी सारांश — Slack और Atlassian का किफायती विकल्प
+                </p>
+                <p className="mt-1 leading-relaxed text-slate-600">
+                  छोटे बिजनेस, स्टार्टअप्स और फ्रीलांसर के लिए TASQ-ONE एक सस्ता और आसान AI
+                  बिजनेस मैनेजमेंट प्लेटफॉर्म है। इसमें टीम चैट, प्रोजेक्ट व टास्क ट्रैकिंग, Kanban
+                  बोर्ड, AI टास्क जनरेशन, और रोल-बेस्ड डेटा सुरक्षा (RBAC + RLS) एक ही जगह
+                  मिलते हैं।
+                </p>
+              </div>
+            </div>
           </div>
         </div>
       </section>
