@@ -52,6 +52,9 @@ export const metadata: Metadata = {
   authors: [{ name: "Tushar Singh", url: "https://codewithtushar.me" }],
   creator: "Tushar Singh",
   publisher: "TASQ-ONE",
+  verification: {
+    google: "qZ-rRWzshE2tLeyNSNHPhDpDsyMHFQUqyXxvNZLoxbY",
+  },
   robots: {
     index: true,
     follow: true,
