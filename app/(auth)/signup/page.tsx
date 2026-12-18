@@ -23,6 +23,7 @@ import {
   Sparkles,
   Briefcase,
   Users,
+  Clock,
 } from "lucide-react";
 import { Modal } from "@/components/ui/modal";
 import { Turnstile } from "@/components/auth/Turnstile";
@@ -45,6 +46,61 @@ export default function SignupPage() {
   >({});
   const [serverError, setServerError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [failedAttempts, setFailedAttempts] = useState(0);
+  const [cooldownSeconds, setCooldownSeconds] = useState(0);
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
+
+  // Restore progressive cooldown across refreshes
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem("tasqone_signup_cooldown");
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as { attempts?: number; until?: number };
+      if (typeof parsed.attempts === "number") {
+        setFailedAttempts(parsed.attempts);
+      }
+      if (typeof parsed.until === "number") {
+        const remaining = Math.ceil((parsed.until - Date.now()) / 1000);
+        if (remaining > 0) setCooldownSeconds(remaining);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  // Live 1-second countdown timer
+  useEffect(() => {
+    if (cooldownSeconds <= 0) return;
+    const timer = setInterval(() => {
+      setCooldownSeconds((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [cooldownSeconds]);
+
+  const formatCountdown = (totalSeconds: number) => {
+    const mins = Math.floor(totalSeconds / 60);
+    const secs = totalSeconds % 60;
+    return `${mins}:${secs.toString().padStart(2, "0")}`;
+  };
+
+  const applyProgressiveCooldown = (serverRetryAfter?: number) => {
+    const nextAttempts = failedAttempts + 1;
+    setFailedAttempts(nextAttempts);
+    const progressive = Math.min(300, 15 * Math.pow(2, nextAttempts - 1));
+    const waitSeconds = Math.max(serverRetryAfter ?? 0, progressive);
+    setCooldownSeconds(waitSeconds);
+    try {
+      sessionStorage.setItem(
+        "tasqone_signup_cooldown",
+        JSON.stringify({
+          attempts: nextAttempts,
+          until: Date.now() + waitSeconds * 1000,
+        })
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  };
 
   // Legal Modals State
   const [legalModal, setLegalModal] = useState<"privacy" | "terms" | null>(
@@ -97,7 +153,7 @@ export default function SignupPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isLoading) return;
+    if (isLoading || cooldownSeconds > 0) return;
 
     // Ensure turnstile token is provided or fallback
     let activeToken = turnstileToken;
@@ -144,19 +200,20 @@ export default function SignupPage() {
     try {
       const response = await signupOrganization(sanitizedData);
       if (!response.success) {
-        if (response.error?.toLowerCase().includes("turnstile")) {
-          const siteKey =
-            process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || "1x00000000000000000000AA";
-          if (siteKey.startsWith("1x") || process.env.NODE_ENV !== "production") {
-            setTurnstileToken("1x0000000000000000000000000000000AA");
-          }
-        }
+        // Turnstile tokens are single-use: always reset widget on failed submit
+        setTurnstileToken("");
+        setTurnstileResetKey((k) => k + 1);
+        applyProgressiveCooldown(response.retryAfterSeconds);
         setServerError(
           response.error || "Failed to create account. Please try again."
         );
         setIsLoading(false);
         return;
       }
+
+      try {
+        sessionStorage.removeItem("tasqone_signup_cooldown");
+      } catch {}
 
       // Seamless direct entry into admin workspace
       router.push("/admin/dashboard?welcome=true");
@@ -196,11 +253,23 @@ export default function SignupPage() {
         </p>
       </div>
 
-      {/* Server Error Banner */}
-      {serverError && (
+      {/* Server Error & Cooldown Banner */}
+      {(serverError || cooldownSeconds > 0) && (
         <div className="animate-fade-in mb-5 flex items-start gap-2.5 rounded-2xl border border-urgent/20 bg-urgent/10 p-3.5 text-xs font-medium text-urgent">
-          <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" />
-          <span>{serverError}</span>
+          {cooldownSeconds > 0 ? (
+            <Clock className="mt-0.5 h-4 w-4 flex-shrink-0" />
+          ) : (
+            <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+          )}
+          <div className="flex flex-col gap-1">
+            {serverError && <span>{serverError}</span>}
+            {cooldownSeconds > 0 && (
+              <span className="font-bold">
+                Rate limit cooldown: Retry in {formatCountdown(cooldownSeconds)}
+                {failedAttempts > 0 ? ` (Attempt #${failedAttempts})` : ""}
+              </span>
+            )}
+          </div>
         </div>
       )}
 
@@ -457,6 +526,7 @@ export default function SignupPage() {
 
         {/* Cloudflare Turnstile Anti-Bot Verification */}
         <Turnstile
+          resetKey={turnstileResetKey}
           onVerify={(token) => {
             setTurnstileToken(token);
             if (serverError) setServerError(null);
@@ -471,13 +541,18 @@ export default function SignupPage() {
         {/* Submit Button */}
         <button
           type="submit"
-          disabled={isLoading}
+          disabled={isLoading || cooldownSeconds > 0}
           className="mt-3 flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-bold text-white shadow-md shadow-primary/25 transition-all hover:scale-[1.01] hover:bg-primary-700 active:scale-[0.99] disabled:pointer-events-none disabled:opacity-50"
         >
           {isLoading ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" />
               <span>Creating Organization & Workspace...</span>
+            </>
+          ) : cooldownSeconds > 0 ? (
+            <>
+              <Clock className="h-4 w-4" />
+              <span>Retry in {formatCountdown(cooldownSeconds)}</span>
             </>
           ) : (
             <>

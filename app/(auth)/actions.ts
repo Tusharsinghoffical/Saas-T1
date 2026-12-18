@@ -14,6 +14,7 @@ export interface ActionResult<T = unknown> {
   success: boolean;
   data?: T;
   error?: string;
+  retryAfterSeconds?: number;
 }
 
 /**
@@ -29,9 +30,17 @@ export async function signupOrganization(
       data,
     };
   } catch (err: any) {
+    const message = err?.message || "An unexpected error occurred during signup.";
+    const retryAfterSeconds =
+      typeof err?.retryAfterSeconds === "number"
+        ? err.retryAfterSeconds
+        : message.toLowerCase().includes("rate limit")
+          ? 60
+          : undefined;
     return {
       success: false,
-      error: err?.message || "An unexpected error occurred during signup.",
+      error: message,
+      retryAfterSeconds,
     };
   }
 }

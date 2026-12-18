@@ -7,6 +7,7 @@ import { ShieldCheck, CheckCircle2, Loader2, AlertTriangle } from "lucide-react"
 interface TurnstileProps {
   onVerify: (token: string) => void;
   onError?: (error?: any) => void;
+  resetKey?: number;
   className?: string;
 }
 
@@ -32,6 +33,7 @@ declare global {
 export function Turnstile({
   onVerify,
   onError,
+  resetKey = 0,
   className = "",
 }: TurnstileProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -39,6 +41,21 @@ export function Turnstile({
   const [scriptLoaded, setScriptLoaded] = useState(false);
   const [scriptFailed, setScriptFailed] = useState(false);
   const [isVerified, setIsVerified] = useState(false);
+
+  // Reset widget when parent requests a fresh single-use token (e.g. after failed submit)
+  useEffect(() => {
+    if (resetKey === 0) return;
+    setIsVerified(false);
+    setScriptFailed(false);
+    onVerify("");
+    if (typeof window !== "undefined" && window.turnstile && widgetIdRef.current) {
+      try {
+        window.turnstile.reset(widgetIdRef.current);
+      } catch {
+        // Re-render effect will handle it
+      }
+    }
+  }, [resetKey, onVerify]);
 
   const siteKey =
     process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || "1x00000000000000000000AA"; // Cloudflare always-passes testing sitekey
