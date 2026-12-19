@@ -529,7 +529,7 @@ export default function SignupPage() {
           resetKey={turnstileResetKey}
           onVerify={(token) => {
             setTurnstileToken(token);
-            if (serverError) setServerError(null);
+            if (token && serverError) setServerError(null);
           }}
           onError={() => {
             setServerError(

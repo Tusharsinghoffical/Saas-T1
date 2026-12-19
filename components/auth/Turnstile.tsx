@@ -38,16 +38,21 @@ export function Turnstile({
 }: TurnstileProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const widgetIdRef = useRef<string | null>(null);
+  const onVerifyRef = useRef(onVerify);
+  const onErrorRef = useRef(onError);
+  onVerifyRef.current = onVerify;
+  onErrorRef.current = onError;
+
   const [scriptLoaded, setScriptLoaded] = useState(false);
   const [scriptFailed, setScriptFailed] = useState(false);
   const [isVerified, setIsVerified] = useState(false);
 
-  // Reset widget when parent requests a fresh single-use token (e.g. after failed submit)
+  // Reset widget only when resetKey increments (never on parent re-renders)
   useEffect(() => {
     if (resetKey === 0) return;
     setIsVerified(false);
     setScriptFailed(false);
-    onVerify("");
+    onVerifyRef.current("");
     if (typeof window !== "undefined" && window.turnstile && widgetIdRef.current) {
       try {
         window.turnstile.reset(widgetIdRef.current);
@@ -55,7 +60,7 @@ export function Turnstile({
         // Re-render effect will handle it
       }
     }
-  }, [resetKey, onVerify]);
+  }, [resetKey]);
 
   const siteKey =
     process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || "1x00000000000000000000AA"; // Cloudflare always-passes testing sitekey
@@ -69,9 +74,9 @@ export function Turnstile({
         isTestKey && !token.startsWith("1x")
           ? "1x0000000000000000000000000000000AA"
           : token;
-      onVerify(verifiedToken);
+      onVerifyRef.current(verifiedToken);
     },
-    [onVerify, isTestKey]
+    [isTestKey]
   );
 
   const handleManualFallback = useCallback(() => {
@@ -129,18 +134,18 @@ export function Turnstile({
         "error-callback": (err: any) => {
           console.warn("[Turnstile] Widget error callback:", err);
           setScriptFailed(true);
-          if (onError) onError(err);
+          if (onErrorRef.current) onErrorRef.current(err);
         },
         "expired-callback": () => {
           setIsVerified(false);
-          onVerify("");
+          onVerifyRef.current("");
         },
       });
       widgetIdRef.current = widgetId;
     } catch (err) {
       console.error("[Turnstile] Render error:", err);
       setScriptFailed(true);
-      if (onError) onError(err);
+      if (onErrorRef.current) onErrorRef.current(err);
     }
 
     return () => {
@@ -151,7 +156,7 @@ export function Turnstile({
         widgetIdRef.current = null;
       }
     };
-  }, [scriptLoaded, siteKey, isVerified, handleVerifySuccess, onError, onVerify]);
+  }, [scriptLoaded, siteKey, isVerified, handleVerifySuccess]);
 
   return (
     <div
