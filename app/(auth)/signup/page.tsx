@@ -226,7 +226,14 @@ export default function SignupPage() {
         window.location.reload();
         return;
       }
-      setServerError(err.message || "An unexpected network error occurred.");
+      setTurnstileToken("");
+      setTurnstileResetKey((k) => k + 1);
+      const msg = err?.message || "An unexpected network error occurred.";
+      setServerError(
+        msg.includes("NetworkError") || msg.includes("Failed to fetch")
+          ? "Connection interrupted while contacting the server. Please check your internet connection and try again."
+          : msg
+      );
       setIsLoading(false);
     }
   };

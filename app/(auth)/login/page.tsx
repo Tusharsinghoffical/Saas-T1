@@ -182,7 +182,12 @@ export default function LoginPage() {
         window.location.reload();
         return;
       }
-      setServerError(err.message || "An unexpected network error occurred.");
+      const msg = err?.message || "An unexpected network error occurred.";
+      setServerError(
+        msg.includes("NetworkError") || msg.includes("Failed to fetch")
+          ? "Connection interrupted while contacting the server. Please check your internet connection and try again."
+          : msg
+      );
       recordFailedAttempt();
       setIsLoading(false);
     }
@@ -231,7 +236,12 @@ export default function LoginPage() {
         window.location.reload();
         return;
       }
-      setServerError(err.message || "Failed to send magic link.");
+      const msg = err?.message || "Failed to send magic link.";
+      setServerError(
+        msg.includes("NetworkError") || msg.includes("Failed to fetch")
+          ? "Connection interrupted while contacting the server. Please check your internet connection and try again."
+          : msg
+      );
       setIsLoading(false);
     }
   };
@@ -309,7 +319,21 @@ export default function LoginPage() {
       {serverError && lockoutRemaining === 0 && (
         <div className="animate-fade-in mb-5 flex items-start gap-2.5 rounded-2xl border border-urgent/20 bg-urgent/10 p-3.5 text-xs font-medium text-urgent">
           <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" />
-          <span>{serverError}</span>
+          <div className="flex flex-col gap-1.5">
+            <span>{serverError}</span>
+            {serverError.toLowerCase().includes("email not confirmed") && (
+              <Link
+                href={`/auth/verify-email${
+                  formData.email.trim()
+                    ? `?email=${encodeURIComponent(formData.email.trim().toLowerCase())}`
+                    : ""
+                }`}
+                className="font-bold underline hover:opacity-80"
+              >
+                Verify or resend confirmation email →
+              </Link>
+            )}
+          </div>
         </div>
       )}
 
