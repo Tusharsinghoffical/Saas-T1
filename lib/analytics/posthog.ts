@@ -13,6 +13,22 @@ const MAX_DEBUG_EVENTS = 50;
 
 let isInitialized = false;
 
+function isValidPostHogKey(key?: string): key is string {
+  if (!key) return false;
+  const trimmed = key.trim();
+  if (!trimmed || trimmed === "placeholder") return false;
+  const lower = trimmed.toLowerCase();
+  if (
+    lower.includes("your_posthog") ||
+    lower.includes("your-posthog") ||
+    lower.endsWith("_here") ||
+    lower.includes("dummy")
+  ) {
+    return false;
+  }
+  return trimmed.startsWith("phc_") && trimmed.length >= 20;
+}
+
 /**
  * Initializes PostHog on client side with opt-out check
  */
@@ -24,13 +40,14 @@ export function initPostHog(): void {
     process.env.NEXT_PUBLIC_POSTHOG_HOST || "https://us.i.posthog.com";
   const isOptedOut = isAnalyticsOptedOut();
 
-  if (posthogKey && posthogKey !== "placeholder") {
+  if (isValidPostHogKey(posthogKey)) {
     posthog.init(posthogKey, {
       api_host: posthogHost,
       person_profiles: "identified_only",
       capture_pageview: false, // Managed manually
       capture_pageleave: true,
       autocapture: false,
+      disable_external_dependency_loading: true,
       opt_out_capturing_by_default: isOptedOut,
       loaded: (ph) => {
         if (isOptedOut) {
@@ -108,7 +125,9 @@ export function captureEvent(
   // 2. Persist in local QA ring buffer for the /admin/analytics-debug dashboard
   try {
     const existingRaw = localStorage.getItem(RECENT_EVENTS_KEY);
-    const existing: AnalyticsEventRecord[] = existingRaw ? JSON.parse(existingRaw) : [];
+    const existing: AnalyticsEventRecord[] = existingRaw
+      ? JSON.parse(existingRaw)
+      : [];
     const updated = [eventRecord, ...existing].slice(0, MAX_DEBUG_EVENTS);
     localStorage.setItem(RECENT_EVENTS_KEY, JSON.stringify(updated));
 
@@ -116,6 +135,13 @@ export function captureEvent(
     window.dispatchEvent(
       new CustomEvent("tasq:analytics_event", { detail: eventRecord })
     );
+
+    // Cross-tab real-time broadcast
+    if ("BroadcastChannel" in window) {
+      const bc = new BroadcastChannel("tasq-analytics-channel");
+      bc.postMessage({ type: "NEW_EVENT", event: eventRecord });
+      bc.close();
+    }
   } catch (_) {}
 }
 
@@ -139,4 +165,10 @@ export function clearRecentEvents(): void {
   if (typeof window === "undefined") return;
   localStorage.removeItem(RECENT_EVENTS_KEY);
   window.dispatchEvent(new CustomEvent("tasq:analytics_cleared"));
+
+  if ("BroadcastChannel" in window) {
+    const bc = new BroadcastChannel("tasq-analytics-channel");
+    bc.postMessage({ type: "CLEARED" });
+    bc.close();
+  }
 }

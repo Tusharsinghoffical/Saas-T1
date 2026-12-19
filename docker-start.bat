@@ -21,8 +21,9 @@ if %ERRORLEVEL% EQU 0 (
     echo.
     echo ======================================================================
     echo [OK] TASQ-ONE is running inside Docker!
-    echo [*] App URL: http://localhost:3000
-    echo [*] Health:  http://localhost:3000/api/v1/health
+    echo [*] Local URL:  http://localhost:3000
+    echo [*] Health:     http://localhost:3000/api/v1/health
+    echo [*] Production: https://saas-t1.tasqoneworkos.workers.dev
     echo.
     echo [*] To view live logs, run:
     echo     docker compose logs -f

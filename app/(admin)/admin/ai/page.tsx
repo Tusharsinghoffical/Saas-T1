@@ -1,0 +1,12 @@
+"use client";
+
+import dynamic from "next/dynamic";
+
+const AiParityWorkspace = dynamic(
+  () => import("@/components/ai/AiParityWorkspace").then((m) => m.AiParityWorkspace),
+  { ssr: false }
+);
+
+export default function AdminAiPage() {
+  return <AiParityWorkspace role="admin" />;
+}

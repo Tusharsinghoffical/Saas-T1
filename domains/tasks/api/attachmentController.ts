@@ -1,4 +1,4 @@
-import { requireAuth } from "@/shared/middleware/rbacGuard";
+import { assertAllowedRole, requireAuth } from "@/shared/middleware/rbacGuard";
 import {
   presignedUrlRequestSchema,
   createAttachmentSchema,
@@ -8,30 +8,49 @@ import { getPresignedUploadUrlUseCase } from "../usecases/getPresignedUploadUrl"
 import { saveAttachmentUseCase } from "../usecases/saveAttachment";
 import { attachmentRepository } from "../repository/attachmentRepository";
 import { taskRepository } from "../repository/taskRepository";
-import { ValidationError, NotFoundError } from "@/shared/errors/domainErrors";
+import {
+  ForbiddenError,
+  ValidationError,
+  NotFoundError,
+} from "@/shared/errors/domainErrors";
 
 export class AttachmentController {
   async listAttachments(taskId: string) {
     const auth = await requireAuth();
+    assertAllowedRole(auth, ["admin", "manager", "employee"]);
     return await listAttachmentsUseCase(auth, taskId);
   }
 
   async handleAttachmentAction(taskId: string, body: any) {
     const auth = await requireAuth();
-    const action = body?.action || (body?.fileUrl ? "save_attachment" : "get_presigned_url");
+    assertAllowedRole(auth, ["admin", "manager", "employee"]);
+    const action =
+      body?.action || (body?.fileUrl ? "save_attachment" : "get_presigned_url");
 
     if (action === "get_presigned_url") {
-      const validation = presignedUrlRequestSchema.safeParse(body);
+      const { action: _action, ...payload } = body || {};
+      const validation = presignedUrlRequestSchema.safeParse(payload);
       if (!validation.success) {
-        throw new ValidationError("Validation failed", validation.error.flatten().fieldErrors);
+        throw new ValidationError(
+          "Validation failed",
+          validation.error.flatten().fieldErrors
+        );
       }
       return await getPresignedUploadUrlUseCase(auth, taskId, validation.data);
     }
 
-    if (action === "save_attachment" || action === "add_link" || action === "save_link") {
-      const validation = createAttachmentSchema.safeParse(body);
+    if (
+      action === "save_attachment" ||
+      action === "add_link" ||
+      action === "save_link"
+    ) {
+      const { action: _action, ...payload } = body || {};
+      const validation = createAttachmentSchema.safeParse(payload);
       if (!validation.success) {
-        throw new ValidationError("Validation failed", validation.error.flatten().fieldErrors);
+        throw new ValidationError(
+          "Validation failed",
+          validation.error.flatten().fieldErrors
+        );
       }
       return await saveAttachmentUseCase(auth, taskId, validation.data);
     }
@@ -41,7 +60,24 @@ export class AttachmentController {
       if (!task) {
         throw new NotFoundError("Task not found in your organization.");
       }
-      const success = await attachmentRepository.deleteAttachment?.(body.attachmentId, taskId);
+      const existing = await attachmentRepository.listAttachments(taskId);
+      const target = existing.find((a) => a.id === body.attachmentId);
+      if (!target) {
+        throw new NotFoundError("Attachment not found on this task.");
+      }
+      if (
+        auth.role !== "admin" &&
+        auth.role !== "manager" &&
+        target.uploadedBy !== auth.userId
+      ) {
+        throw new ForbiddenError(
+          "Only admins, managers, or the attachment uploader can delete this attachment."
+        );
+      }
+      const success = await attachmentRepository.deleteAttachment?.(
+        body.attachmentId,
+        taskId
+      );
       return { success };
     }
 

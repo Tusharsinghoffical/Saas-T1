@@ -2,7 +2,7 @@ import { requireAuth, requireRole } from "@/shared/middleware/rbacGuard";
 import { listNotificationsUseCase } from "../usecases/listNotifications";
 import { markNotificationsAsReadUseCase } from "../usecases/markNotificationsAsRead";
 import { dispatchEmailNotificationUseCase } from "../usecases/dispatchEmailNotification";
-import { userRepository } from "@/domains/users/repository/userRepository";
+import { userRepository } from "@/domains/users";
 import { ValidationError, ForbiddenError } from "@/shared/errors/domainErrors";
 
 export class NotificationController {
@@ -24,9 +24,12 @@ export class NotificationController {
       throw new ValidationError("recipientUserId is required.");
     }
 
-    const recipientProfile = await userRepository.getProfileById(recipientUserId);
+    const recipientProfile =
+      await userRepository.getProfileById(recipientUserId);
     if (!recipientProfile || recipientProfile.orgId !== auth.orgId) {
-      throw new ForbiddenError("Recipient does not belong to your organization.");
+      throw new ForbiddenError(
+        "Recipient does not belong to your organization."
+      );
     }
 
     return await dispatchEmailNotificationUseCase(body);

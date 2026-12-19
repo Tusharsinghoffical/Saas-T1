@@ -3,5 +3,5 @@
   "scss.lint.unknownAtRules": "ignore",
   "less.lint.unknownAtRules": "ignore",
   "typescript.tsdk": "node_modules/typescript/lib",
-  "files.autoSave": "onFocusChange"
+  "files.autoSave": "off"
 }

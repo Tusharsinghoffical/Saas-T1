@@ -4,11 +4,13 @@ import React, { useState, useCallback, useRef } from "react";
 import { RefreshCw } from "lucide-react";
 
 /**
- * useManualRefresh — Simple manual-only refresh hook.
- * Auto-refresh timer has been removed; only manual triggering is supported.
+ * useAutoRefresh — Purely manual refresh hook.
+ * Background auto-polling has been removed to prevent form disruptions,
+ * state loss, and premature submissions during task editing.
+ * Re-fetching happens strictly on user demand via triggerManual.
  */
 export function useAutoRefresh(
-  callback: () => Promise<any> | void,
+  callback: (silent?: boolean) => Promise<any> | void,
   _intervalSeconds?: number,
   _defaultEnabled?: boolean
 ) {
@@ -16,14 +18,14 @@ export function useAutoRefresh(
   const callbackRef = useRef(callback);
   callbackRef.current = callback;
 
-  const triggerManual = useCallback(async () => {
+  const triggerManual = useCallback(async (silent = false) => {
     setIsRefreshing(true);
     try {
-      await Promise.resolve(callbackRef.current());
+      await Promise.resolve(callbackRef.current(silent));
     } catch {
-      // Non-blocking
+      // Non-blocking fallback
     } finally {
-      setTimeout(() => setIsRefreshing(false), 500);
+      setIsRefreshing(false);
     }
   }, []);
 
@@ -33,7 +35,7 @@ export function useAutoRefresh(
     setIsEnabled: () => {},
     secondsRemaining: 0,
     isRefreshing,
-    triggerManual,
+    triggerManual: () => triggerManual(false),
   };
 }
 
@@ -47,8 +49,8 @@ interface AutoRefreshBadgeProps {
 }
 
 /**
- * AutoRefreshBadge — Displays only a manual refresh button.
- * The auto-refresh toggle has been removed.
+ * AutoRefreshBadge / ManualRefreshButton — Manual refresh button.
+ * Replaces the old auto-sync countdown pill with an on-demand sync button.
  */
 export function AutoRefreshBadge({
   isRefreshing,
@@ -58,17 +60,26 @@ export function AutoRefreshBadge({
   if (!triggerManual) return null;
 
   return (
-    <button
-      type="button"
-      onClick={triggerManual}
-      title="Refresh Now"
-      disabled={isRefreshing}
-      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-primary hover:border-primary/40 hover:bg-primary/5 transition-all disabled:opacity-60 disabled:cursor-not-allowed shadow-xs ${className}`}
-    >
-      <RefreshCw
-        className={`w-3.5 h-3.5 ${isRefreshing ? "animate-spin text-primary" : ""}`}
-      />
-      <span>{isRefreshing ? "Refreshing..." : "Refresh"}</span>
-    </button>
+    <div className={`inline-flex items-center ${className}`}>
+      <button
+        type="button"
+        onClick={triggerManual}
+        title="Click to refresh data manually"
+        aria-label="Refresh data"
+        disabled={isRefreshing}
+        className="group inline-flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white/90 px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-xs backdrop-blur-md transition-all hover:border-primary/50 hover:bg-primary/5 hover:text-primary active:scale-95 disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/10 dark:bg-white/10 dark:text-indigo-200 dark:hover:bg-white/15 dark:hover:text-white"
+      >
+        <RefreshCw
+          className={`h-3.5 w-3.5 transition-transform duration-200 ${
+            isRefreshing
+              ? "animate-spin text-primary dark:text-indigo-400"
+              : "text-slate-400 group-hover:rotate-45 dark:text-indigo-300"
+          }`}
+        />
+        <span>{isRefreshing ? "Refreshing…" : "Refresh"}</span>
+      </button>
+    </div>
   );
 }
+
+export const ManualRefreshButton = AutoRefreshBadge;

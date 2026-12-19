@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "saas-t1",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2025-05-05",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "vars": {
+    "NEXT_PUBLIC_APP_URL": "https://saas-t1.tasqoneworkos.workers.dev",
+    "NEXT_PUBLIC_ENABLE_BILLING": "false",
+    "NEXT_PUBLIC_POSTHOG_HOST": "https://app.posthog.com"
+  },
+  "observability": {
+    "enabled": true
+  }
+}

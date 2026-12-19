@@ -14,6 +14,7 @@ export interface ActionResult<T = unknown> {
   success: boolean;
   data?: T;
   error?: string;
+  retryAfterSeconds?: number;
 }
 
 /**
@@ -29,9 +30,17 @@ export async function signupOrganization(
       data,
     };
   } catch (err: any) {
+    const message = err?.message || "An unexpected error occurred during signup.";
+    const retryAfterSeconds =
+      typeof err?.retryAfterSeconds === "number"
+        ? err.retryAfterSeconds
+        : message.toLowerCase().includes("rate limit")
+          ? 60
+          : undefined;
     return {
       success: false,
-      error: err?.message || "An unexpected error occurred during signup.",
+      error: message,
+      retryAfterSeconds,
     };
   }
 }
@@ -60,18 +69,27 @@ export async function completeOnboarding(
  * Server Action for signing in with Email and Password.
  */
 export async function loginWithPassword(
-  rawInput: LoginInput
+  rawInput: LoginInput,
+  nextToken?: string
 ): Promise<ActionResult<{ redirectUrl: string }>> {
   try {
-    const data = await authController.loginWithPassword(rawInput);
+    const data = await authController.loginWithPassword(rawInput, nextToken);
     return {
       success: true,
       data,
     };
   } catch (err: any) {
+    const message = err?.message || "An unexpected error occurred during login.";
+    const retryAfterSeconds =
+      typeof err?.retryAfterSeconds === "number"
+        ? err.retryAfterSeconds
+        : message.toLowerCase().includes("rate limit")
+          ? 60
+          : undefined;
     return {
       success: false,
-      error: err?.message || "An unexpected error occurred during login.",
+      error: message,
+      retryAfterSeconds,
     };
   }
 }
@@ -89,9 +107,17 @@ export async function loginWithMagicLink(
       data,
     };
   } catch (err: any) {
+    const message = err?.message || "An unexpected error occurred sending magic link.";
+    const retryAfterSeconds =
+      typeof err?.retryAfterSeconds === "number"
+        ? err.retryAfterSeconds
+        : message.toLowerCase().includes("rate limit")
+          ? 60
+          : undefined;
     return {
       success: false,
-      error: err?.message || "An unexpected error occurred sending magic link.",
+      error: message,
+      retryAfterSeconds,
     };
   }
 }
@@ -152,6 +178,25 @@ export async function removeMemberAction(
     return {
       success: false,
       error: err?.message || "Failed to deactivate team member.",
+    };
+  }
+}
+
+/**
+ * Server Action for signing out and revoking auth session.
+ * Always resolves redirect destination to "/" (the landing page).
+ */
+export async function logoutAction(): Promise<ActionResult<{ redirectUrl: string }>> {
+  try {
+    await authController.logout();
+    return {
+      success: true,
+      data: { redirectUrl: "/" },
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      error: err?.message || "Failed to log out.",
     };
   }
 }

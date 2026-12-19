@@ -25,11 +25,20 @@ export async function loginWithPasswordUseCase(
   try {
     const result = await repo.loginPassword(input);
     const redirectUrl =
-      result.role === "employee" ? "/employee/dashboard" : "/admin/dashboard";
+      result.role === "employee"
+        ? "/employee/dashboard"
+        : result.role === "manager"
+          ? "/manager/dashboard"
+          : "/admin/dashboard";
 
     // ── SECURITY FIX: Log successful login event only if valid tenant orgId exists
     const orgId = result.user?.app_metadata?.org_id as string;
-    if (orgId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(orgId)) {
+    if (
+      orgId &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        orgId
+      )
+    ) {
       await recordActivityLogUseCase({
         orgId,
         actorId: result.user?.id || null,

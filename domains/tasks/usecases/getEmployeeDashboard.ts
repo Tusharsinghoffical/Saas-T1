@@ -1,6 +1,12 @@
 import { RequestContext } from "@/shared/types/context";
-import { IDashboardRepository, dashboardRepository } from "../repository/dashboardRepository";
-import { IUserRepository, userRepository } from "@/domains/users/repository/userRepository";
+import {
+  IDashboardRepository,
+  dashboardRepository,
+} from "../repository/dashboardRepository";
+import {
+  userRepository,
+  IUserRepository,
+} from "@/domains/users";
 
 export async function getEmployeeDashboardUseCase(
   context: RequestContext,
@@ -13,6 +19,9 @@ export async function getEmployeeDashboardUseCase(
     fullName: string;
     email: string;
     role: string;
+    position?: string | null;
+    phoneNumber?: string | null;
+    department?: string | null;
     teamId: string | null;
     teamName: string;
     avatarUrl: string | null;
@@ -31,32 +40,39 @@ export async function getEmployeeDashboardUseCase(
   recentlyCompleted: any[];
 }> {
   const now = new Date();
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startOfToday = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate()
+  ).getTime();
   const endOfToday = startOfToday + 86400000;
   const sevenDaysFromNow = now.getTime() + 7 * 86400000;
   const sevenDaysAgo = now.getTime() - 7 * 86400000;
 
-  // 1. Fetch User Profile & Team Info
-  let profileData = null;
+  // 1. Fetch User Profile & Team Info (Direct targeted lookup first)
+  let profileData: any = null;
   try {
-    const members = await userRepo.listOrgMembers(context.orgId);
-    profileData = members.find((m) => m.id === context.userId);
+    profileData = await userRepo.getProfileById(context.userId);
   } catch {
     // Non-blocking fallback
   }
 
   if (!profileData) {
     try {
-      profileData = await userRepo.getProfileById(context.userId);
+      const members = await userRepo.listOrgMembers(context.orgId);
+      profileData = members.find((m) => m.id === context.userId);
     } catch {
       // Non-blocking fallback
     }
   }
 
-  const employeeCode = `EMP-${(context.userId || "0000").replace(/[^a-zA-Z0-9]/g, "").slice(0, 6).toUpperCase()}`;
+  const employeeCode = `EMP-${(context.userId || "0000")
+    .replace(/[^a-zA-Z0-9]/g, "")
+    .slice(0, 6)
+    .toUpperCase()}`;
   const fullName = profileData?.fullName || "Employee";
   const email = profileData?.email || context.email || "employee@workspace.com";
-  const teamName = profileData?.teamName || "General";
+  const teamName = profileData?.teamName || profileData?.department || "General";
   const teamId = profileData?.teamId || null;
   const joinedAt = profileData?.createdAt || new Date().toISOString();
   const avatarUrl = profileData?.avatarUrl || null;
@@ -72,10 +88,16 @@ export async function getEmployeeDashboardUseCase(
   let completedCount = 0;
 
   tasks.forEach((t: any) => {
-    const dueTime = t.due_date ? new Date(t.due_date).getTime() : (t.dueDate ? new Date(t.dueDate).getTime() : null);
+    const dueTime = t.due_date
+      ? new Date(t.due_date).getTime()
+      : t.dueDate
+        ? new Date(t.dueDate).getTime()
+        : null;
     const updatedTime = t.updated_at
       ? new Date(t.updated_at).getTime()
-      : (t.created_at ? new Date(t.created_at).getTime() : now.getTime());
+      : t.created_at
+        ? new Date(t.created_at).getTime()
+        : now.getTime();
 
     const formattedTask = {
       id: t.id,
@@ -94,7 +116,10 @@ export async function getEmployeeDashboardUseCase(
             fullName: a.profiles?.full_name || "Assignee",
             avatarUrl: a.profiles?.avatar_url,
           })),
-      dependencyTaskIds: t.dependency_task_ids || (t.task_dependencies || []).map((d: any) => d.depends_on_task_id) || [],
+      dependencyTaskIds:
+        t.dependency_task_ids ||
+        (t.task_dependencies || []).map((d: any) => d.depends_on_task_id) ||
+        [],
       created_by: t.created_by,
       created_at: t.created_at,
       updated_at: t.updated_at,
@@ -111,7 +136,11 @@ export async function getEmployeeDashboardUseCase(
     } else {
       if (dueTime && dueTime >= startOfToday && dueTime <= endOfToday) {
         dueToday.push(formattedTask);
-      } else if (dueTime && dueTime > endOfToday && dueTime <= sevenDaysFromNow) {
+      } else if (
+        dueTime &&
+        dueTime > endOfToday &&
+        dueTime <= sevenDaysFromNow
+      ) {
         upcoming.push(formattedTask);
       } else {
         if (dueTime && dueTime < startOfToday) {
@@ -124,7 +153,8 @@ export async function getEmployeeDashboardUseCase(
   });
 
   const totalAssigned = tasks.length;
-  const completionRate = totalAssigned > 0 ? Math.round((completedCount / totalAssigned) * 100) : 0;
+  const completionRate =
+    totalAssigned > 0 ? Math.round((completedCount / totalAssigned) * 100) : 0;
 
   return {
     profile: {
@@ -133,6 +163,9 @@ export async function getEmployeeDashboardUseCase(
       fullName,
       email,
       role: context.role || "employee",
+      position: profileData?.position || null,
+      phoneNumber: profileData?.phoneNumber || null,
+      department: profileData?.department || null,
       teamId,
       teamName,
       avatarUrl,

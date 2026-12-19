@@ -1,0 +1,23 @@
+# TASQ-ONE — Affordable AI-Powered Business Management & Collaboration Platform
+
+> TASQ-ONE (https://saas-t1.tasqoneworkos.workers.dev/) is an AI-powered, multi-tenant Work Operating System (Work OS) and affordable all-in-one alternative to Slack and Atlassian (Jira/Confluence) built for startups, small businesses, freelancers, and growing teams. It brings ~90% of core team communication, project management, Kanban tracking, AI task decomposition, docs, quick calls, and support workflows into one centralized platform.
+
+## Why Teams Choose TASQ-ONE (Alternative to Slack & Atlassian)
+- **90% Core Workplace Parity in One App:** Replace separate expensive Slack and Atlassian subscriptions with one affordable workspace.
+- **AI-Powered Task Generation & Decomposition:** Break down raw project ideas into structured tasks and actionable subtasks automatically.
+- **Role-Based Access Control (RBAC) & Row-Level Security (RLS):** Separate permissions for Admins, Managers, HR, and Team Members with PostgreSQL Row-Level Security isolating every organization's data.
+- **Bilingual Support (English & Hindi):** Built for teams in India and worldwide, supporting Hindi and English searches for team management, Slack alternatives, and Atlassian/Jira alternatives.
+
+## Key Public Pages
+- [Home & Live Role Preview](https://saas-t1.tasqoneworkos.workers.dev/)
+- [Features Overview](https://saas-t1.tasqoneworkos.workers.dev/features)
+- [Solutions by Team](https://saas-t1.tasqoneworkos.workers.dev/solutions)
+- [Pricing & Free Starter Plan](https://saas-t1.tasqoneworkos.workers.dev/pricing)
+- [About TASQ-ONE](https://saas-t1.tasqoneworkos.workers.dev/about)
+- [Download & Install (PWA / Desktop / Mobile)](https://saas-t1.tasqoneworkos.workers.dev/download)
+- [Contact Support](https://saas-t1.tasqoneworkos.workers.dev/contact)
+- [System Health](https://saas-t1.tasqoneworkos.workers.dev/health)
+- [Sitemap XML](https://saas-t1.tasqoneworkos.workers.dev/sitemap.xml)
+
+## Extended Knowledge Base
+- [Full Product & Architecture Context (llms-full.txt)](https://saas-t1.tasqoneworkos.workers.dev/llms-full.txt)

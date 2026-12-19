@@ -9,7 +9,9 @@ import { type KanbanTaskItem } from "@/components/tasks/TaskCard";
  * Custom hook that subscribes to Supabase Realtime changes for the 'tasks' table,
  * scoped strictly to the current organization's org_id.
  */
-export function useRealtimeTasks(orgId: string = "11111111-1111-1111-1111-111111111111") {
+export function useRealtimeTasks(
+  orgId: string = "11111111-1111-1111-1111-111111111111"
+) {
   const { upsertTask, removeTask, setConnectionStatus } = useTaskStore();
   const broadcastChannelRef = useRef<BroadcastChannel | null>(null);
 
@@ -62,26 +64,64 @@ export function useRealtimeTasks(orgId: string = "11111111-1111-1111-1111-111111
             event: "*",
             schema: "public",
             table: "tasks",
-            filter: `org_id=eq.${orgId}`,
           },
           (payload) => {
             const { eventType, new: newRow, old: oldRow } = payload;
+            const targetOrg = (newRow as any)?.org_id || (oldRow as any)?.org_id;
+            if (orgId && targetOrg && targetOrg !== orgId) {
+              return;
+            }
 
             if (eventType === "INSERT" || eventType === "UPDATE") {
-              const taskItem: KanbanTaskItem = {
-                id: (newRow as any).id,
-                title: (newRow as any).title,
-                description: (newRow as any).description,
-                status: (newRow as any).status,
-                priority: (newRow as any).priority,
-                dueDate: (newRow as any).due_date,
-                due_date: (newRow as any).due_date,
-              };
-              upsertTask(taskItem);
+              if ((newRow as any)?.deleted_at) {
+                removeTask((newRow as any).id);
+              } else {
+                const taskItem: KanbanTaskItem = {
+                  id: (newRow as any).id,
+                  title: (newRow as any).title,
+                  description: (newRow as any).description,
+                  status: (newRow as any).status,
+                  priority: (newRow as any).priority,
+                  dueDate: (newRow as any).due_date,
+                  due_date: (newRow as any).due_date,
+                };
+                upsertTask(taskItem);
+              }
             } else if (eventType === "DELETE") {
               if ((oldRow as any)?.id) {
                 removeTask((oldRow as any).id);
               }
+            }
+
+            // Notify activity log & other components across tabs
+            if (typeof window !== "undefined") {
+              window.dispatchEvent(new CustomEvent("tasq:activity_updated"));
+              if ("BroadcastChannel" in window) {
+                const bc = new BroadcastChannel("tasq-activity-channel");
+                bc.postMessage({ type: "ACTIVITY_UPDATED" });
+                bc.close();
+              }
+            }
+          }
+        )
+        .on(
+          "postgres_changes",
+          {
+            event: "*",
+            schema: "public",
+            table: "task_attachments",
+          },
+          () => {
+            if (typeof window !== "undefined") {
+              window.dispatchEvent(new CustomEvent("tasq:activity_updated"));
+              if ("BroadcastChannel" in window) {
+                const bc = new BroadcastChannel("tasq-activity-channel");
+                bc.postMessage({ type: "ACTIVITY_UPDATED" });
+                bc.close();
+              }
+              const syncBc = new BroadcastChannel("tasq-one-sync");
+              syncBc.postMessage({ type: "TASK_UPDATED" });
+              syncBc.close();
             }
           }
         )

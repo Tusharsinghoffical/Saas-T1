@@ -1,1216 +1,569 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import {
-  Sparkles,
   ArrowRight,
-  LayoutDashboard,
-  Users,
-  Clock,
-  CheckCircle2,
-  Bell,
-  CheckSquare,
-  ChevronDown,
-  TrendingUp,
-  Target,
-  Briefcase,
-  Layers,
-  MessageSquare,
-  Smartphone,
-  Shield,
-  Zap,
-  Check,
-  XCircle,
-  HelpCircle,
-  Play,
-  Calendar,
-  Lock,
-  FileText,
-  Building,
-  Bot,
-  Flame,
-  ChevronRight,
-  CreditCard,
-  CheckCheck,
-  Terminal,
-  Activity,
-  GitBranch,
-  Filter,
-  Search,
-  Plus,
-  RefreshCw,
-  Sliders,
-  Send,
-  AlertTriangle,
-  FileCheck,
-  Cpu,
-  Database,
-  Eye,
-  Key,
-  FolderGit2,
-  SlidersHorizontal,
-  Command,
-  Hash,
-  Calculator,
-  Workflow,
   BarChart3,
-  Gauge,
-  Inbox,
-  Radio,
-  ExternalLink,
-  ShieldCheck,
+  Bot,
+  Briefcase,
+  Check,
+  ChevronDown,
+  Clock,
+  FileText,
+  FolderKanban,
+  LifeBuoy,
+  MessageSquare,
+  Search,
+  Sparkles,
+  UserCheck,
+  Users,
+  Video,
+  Zap,
 } from "lucide-react";
 import { MarketingNav } from "@/components/marketing/MarketingNav";
 import { MarketingFooter } from "@/components/marketing/MarketingFooter";
 
-interface DemoTask {
-  id: string;
-  title: string;
-  column: "todo" | "in_progress" | "review" | "completed";
-  priority: "urgent" | "high" | "medium" | "low" | "verified";
-  desc: string;
-  tag: string;
-  assignee: string;
-  due: string;
-  blocker: string | null;
-}
+type RoleKey = "admin" | "manager" | "hr" | "employee";
 
-interface ChecklistItem {
-  id: string;
-  title: string;
-  duration: string;
-  done: boolean;
-  tag: string;
-}
+const ROLE_EXPERIENCE: Record<
+  RoleKey,
+  {
+    label: string;
+    headline: string;
+    bullets: string[];
+    routeHint: string;
+    accent: string;
+  }
+> = {
+  admin: {
+    label: "Admin",
+    headline: "Full control over teams, activity history, reports, and modules",
+    bullets: [
+      "Manage People & Access and assign managers or squads",
+      "Monitor live productivity, completion rates, and activity logs",
+      "Turn modules on or off per company in Settings",
+    ],
+    routeHint: "/admin/dashboard",
+    accent: "from-indigo-600 to-violet-600",
+  },
+  manager: {
+    label: "Manager",
+    headline: "Run sprints, balance team workload, and track delivery speed",
+    bullets: [
+      "View Burndown, Burnup, Sprint Velocity, and 7-Day Flow",
+      "Reassign tasks across team members with full audit context",
+      "Review progress across Board, List, Calendar, and Timeline",
+    ],
+    routeHint: "/manager/dashboard",
+    accent: "from-emerald-600 to-teal-600",
+  },
+  hr: {
+    label: "HR",
+    headline: "Keep people, onboarding help desk, and team updates organized",
+    bullets: [
+      "Track team directory, designations, and departments in real time",
+      "Handle employee Help Desk tickets with clear SLA timers",
+      "Share company guides and SOPs inside Notes & Docs",
+    ],
+    routeHint: "/manager/team",
+    accent: "from-violet-600 to-fuchsia-600",
+  },
+  employee: {
+    label: "Employee",
+    headline: "Stay focused on your daily queue without extra clutter",
+    bullets: [
+      "See only tasks assigned to you and update status in one click",
+      "Find Anything searches strictly within your own tasks, docs & chats",
+      "Update My Profile once and sync across the whole workspace",
+    ],
+    routeHint: "/employee/dashboard",
+    accent: "from-sky-600 to-indigo-600",
+  },
+};
 
-interface AiResult {
-  key: string;
-  title: string;
-  priority: string;
-  department: string;
-  assignee: string;
-  criteria: string[];
-  estimate: string;
-}
+const BENTO_FEATURES = [
+  {
+    span: "lg:col-span-2",
+    badge: "Live",
+    title: "Projects, Sprints & Multi-View Boards",
+    desc: "Switch effortlessly between Kanban Board, List, Calendar, and 30-day Timeline views. Track assignees, due dates, and comments in real time.",
+    icon: FolderKanban,
+    tone: "bg-indigo-50 text-indigo-600 border-indigo-200",
+  },
+  {
+    span: "",
+    badge: "Live",
+    title: "Team Chat & @Mentions",
+    desc: "Channels and direct messages with #hashtags and targeted @mentions so only tagged teammates get alerted.",
+    icon: MessageSquare,
+    tone: "bg-violet-50 text-violet-600 border-violet-200",
+  },
+  {
+    span: "",
+    badge: "Live",
+    title: "Private Quick Calls",
+    desc: "Live peer-to-peer audio calls and auto-deleting voice clips with zero server recording or AI scanning.",
+    icon: Video,
+    tone: "bg-rose-50 text-rose-600 border-rose-200",
+  },
+  {
+    span: "lg:col-span-2",
+    badge: "Live",
+    title: "AI Helper & Role-Scoped Find Anything",
+    desc: "Ask questions across your permitted tasks, docs, and chats, generate daily standup summaries, build smart filters, or turn any message into a task.",
+    icon: Bot,
+    tone: "bg-fuchsia-50 text-fuchsia-600 border-fuchsia-200",
+  },
+  {
+    span: "",
+    badge: "Live",
+    title: "Notes & Docs",
+    desc: "Shared spaces, rich pages, version history, inline comments, and whiteboards.",
+    icon: FileText,
+    tone: "bg-teal-50 text-teal-600 border-teal-200",
+  },
+  {
+    span: "",
+    badge: "Live",
+    title: "Team Reports",
+    desc: "Burndown, Burnup, Sprint Velocity, Cumulative Flow, workload, and CSV export.",
+    icon: BarChart3,
+    tone: "bg-emerald-50 text-emerald-600 border-emerald-200",
+  },
+  {
+    span: "",
+    badge: "Live",
+    title: "Help Desk",
+    desc: "Support queues, SLA timers, and live ticket replies for IT, HR, and Managers.",
+    icon: LifeBuoy,
+    tone: "bg-cyan-50 text-cyan-600 border-cyan-200",
+  },
+  {
+    span: "lg:col-span-3",
+    badge: "Coming Soon",
+    title: "Rules & Connected Apps",
+    desc: "Automated trigger-action rules, scoped API keys, webhooks, and external app integrations are coming soon.",
+    icon: Zap,
+    tone: "bg-amber-50 text-amber-600 border-amber-200",
+  },
+];
+
+const FAQS = [
+  {
+    q: "Is TASQ-ONE an affordable alternative to Slack and Atlassian (Jira/Confluence)?",
+    a: "Yes. TASQ-ONE brings together ~90% of the core team chat, project tracking, Kanban boards, docs, AI task decomposition, and workflow capabilities from Slack and Atlassian into one centralized, cost-effective platform.",
+  },
+  {
+    q: "What problem does TASQ-ONE solve for startups, small businesses, and freelancers?",
+    a: "Small businesses and freelancers often cannot afford multiple expensive enterprise subscriptions just to manage teams and daily operations. TASQ-ONE replaces those fragmented tools with one accessible, AI-powered Work OS.",
+  },
+  {
+    q: "How does TASQ-ONE protect organizational data and separate roles?",
+    a: "TASQ-ONE uses a multi-tenant SaaS architecture with PostgreSQL Row-Level Security (RLS) for strict data isolation and Role-Based Access Control (RBAC) with separate permissions for Admins, Managers, HR, and Team Members.",
+  },
+  {
+    q: "क्या TASQ-ONE हिंदी में और छोटे बिजनेस के लिए उपलब्ध है? (Is it suitable for Indian & Hindi-speaking teams?)",
+    a: "हाँ, TASQ-ONE छोटे बिजनेस, स्टार्टअप्स और फ्रीलांसर के लिए बनाया गया है—यह Slack और Atlassian (Jira) का सस्ता और आसान विकल्प (alternative) है जिसमें AI टास्क जनरेशन, Kanban बोर्ड, टीम चैट और प्राइवेट क्विक कॉल्स सब एक साथ मिलते हैं।",
+  },
+  {
+    q: "What changes when I update My Profile, and are Quick Calls recorded?",
+    a: "Saving your name, email, designation, department, or bio updates PostgreSQL and Auth immediately across your sidebar and team directory. Quick Calls are peer-to-peer with zero server recording or AI scanning.",
+  },
+];
 
 export default function HomePage() {
-  const [activeTab, setActiveTab] = useState<"kanban" | "ai" | "employee" | "broadcast">("kanban");
+  const [selectedRole, setSelectedRole] = useState<RoleKey>("admin");
   const [openFaq, setOpenFaq] = useState<number | null>(0);
-
-  // Role Showcase State
-  const [selectedRole, setSelectedRole] = useState<"founders" | "engineering" | "operations">("founders");
-
-  // ROI Calculator State
-  const [teamSize, setTeamSize] = useState<number>(8);
-  const [hoursWastedPerPerson, setHoursWastedPerPerson] = useState<number>(4);
-
-  const aiTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (aiTimeoutRef.current) {
-        clearTimeout(aiTimeoutRef.current);
-      }
-    };
-  }, []);
-
-  const scrollToSection = (id: string) => {
-    if (typeof window !== "undefined") {
-      const el = document.getElementById(id);
-      if (el) {
-        el.scrollIntoView({ behavior: "smooth" });
-      }
-    }
+  const activeRole = ROLE_EXPERIENCE[selectedRole];
+  const faqSchema = {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: FAQS.map((item) => ({
+      "@type": "Question",
+      name: item.q,
+      acceptedAnswer: {
+        "@type": "Answer",
+        text: item.a,
+      },
+    })),
   };
-
-  // Interactive Live Demo Tasks State with realistic Indian names and business deliverables
-  const [demoTasks, setDemoTasks] = useState<DemoTask[]>([
-    {
-      id: "TSQ-101",
-      title: "Prepare Enterprise Client Proposal & SLA",
-      column: "todo",
-      priority: "medium",
-      desc: "Draft Q3 deliverables timeline and SLA terms for leadership review.",
-      tag: "Sales",
-      assignee: "Aarav Sharma",
-      due: "Pending",
-      blocker: null,
-    },
-    {
-      id: "TSQ-102",
-      title: "Diwali Product Launch & Ad Campaign",
-      column: "todo",
-      priority: "low",
-      desc: "Schedule Meta graphics and publish pan-India product announcement.",
-      tag: "Marketing",
-      assignee: "Priya Patel",
-      due: "Pending",
-      blocker: null,
-    },
-    {
-      id: "TSQ-103",
-      title: "Mobile App Redesign & Razorpay UPI Flow",
-      column: "in_progress",
-      priority: "urgent",
-      desc: "Finalize responsive navigation and test one-click UPI checkout.",
-      tag: "Design",
-      assignee: "Ananya Roy",
-      due: "Due Today at 5 PM",
-      blocker: null,
-    },
-    {
-      id: "TSQ-104",
-      title: "PostgreSQL Index Optimization & Latency Fix",
-      column: "in_progress",
-      priority: "high",
-      desc: "Add composite btree indexes to task_assignees and activity logs.",
-      tag: "Engineering",
-      assignee: "Rohan Verma",
-      due: "Due Tomorrow",
-      blocker: null,
-    },
-    {
-      id: "TSQ-105",
-      title: "Monthly GST & TDS Invoicing Audit",
-      column: "completed",
-      priority: "verified",
-      desc: "Reconcile vendor invoices and verify GST 2B input tax credits.",
-      tag: "Finance",
-      assignee: "Vikram Malhotra",
-      due: "Verified",
-      blocker: null,
-    },
-  ]);
-
-  // Interactive Employee Focus Checklist State (Indian SMB Workflow)
-  const [employeeChecklist, setEmployeeChecklist] = useState<ChecklistItem[]>([
-    { id: "e1", title: "Review Razorpay UPI Webhook PR #412", duration: "45m", done: true, tag: "Code Review" },
-    { id: "e2", title: "Optimize Redis rate limiter for Diwali traffic spike", duration: "1h 15m", done: false, tag: "Performance" },
-    { id: "e3", title: "Deploy GST & TDS invoice schema to staging", duration: "30m", done: false, tag: "DevOps" },
-  ]);
-
-  // AI Task Decomposition Simulator State
-  const [aiPrompt, setAiPrompt] = useState("Launch UPI Auto-Pay integration for recurring B2B subscriptions");
-  const [aiGenerating, setAiGenerating] = useState(false);
-  const [aiResult, setAiResult] = useState<AiResult>({
-    key: "TSQ-128",
-    title: "Launch UPI Auto-Pay Integration for Recurring B2B Subscriptions",
-    priority: "urgent",
-    department: "Engineering (Delhi / Pune HQ)",
-    assignee: "Rohan Verma (Tech Lead)",
-    criteria: [
-      "Integrate UPI Intent flow & QR code tokenization via Razorpay SDK",
-      "Configure real-time webhook listener with HMAC-SHA256 signature verification",
-      "Set up automatic WhatsApp and Email payment receipts via Gupshup/Resend",
-      "Validate fallback netbanking and RuPay card transaction flows",
-    ],
-    estimate: "6 Hours (2 Days)",
-  });
-
-  const handleSimulateAi = (prompt: string) => {
-    setAiGenerating(true);
-    setAiPrompt(prompt);
-    if (aiTimeoutRef.current) {
-      clearTimeout(aiTimeoutRef.current);
-    }
-    aiTimeoutRef.current = setTimeout(() => {
-      if (prompt.toLowerCase().includes("proposal") || prompt.toLowerCase().includes("sla") || prompt.toLowerCase().includes("sales")) {
-        setAiResult({
-          key: "TSQ-132",
-          title: "Prepare Enterprise Tier SLA & Security Addendum",
-          priority: "high",
-          department: "Sales & Legal (Mumbai)",
-          assignee: "Aarav Sharma (Account Executive)",
-          criteria: [
-            "Draft Q3 deliverables timeline with milestone sign-off dates",
-            "Detail 24/7 incident response SLA and custom support escalation matrix",
-            "Calculate tier pricing breakdown in ₹ INR with annual volume discount",
-            "Obtain legal review on multi-tenant data processing addendum for India",
-          ],
-          estimate: "4 Hours (1 Day)",
-        });
-      } else if (prompt.toLowerCase().includes("database") || prompt.toLowerCase().includes("index") || prompt.toLowerCase().includes("sql")) {
-        setAiResult({
-          key: "TSQ-135",
-          title: "PostgreSQL Query Optimization & B-Tree Indexing",
-          priority: "urgent",
-          department: "Engineering (Pune)",
-          assignee: "Rohan Verma (Backend Engineer)",
-          criteria: [
-            "Analyze slow query logs on task_assignees and activity tables",
-            "Create composite btree indexes for tenant_id + status filters",
-            "Verify query execution time drops below 15ms under 5k concurrent load",
-            "Deploy non-blocking index creation concurrently on production database",
-          ],
-          estimate: "3 Hours (1 Day)",
-        });
-      } else {
-        setAiResult({
-          key: "TSQ-128",
-          title: "Launch UPI Auto-Pay Integration for Recurring B2B Subscriptions",
-          priority: "urgent",
-          department: "Engineering (Delhi / Pune HQ)",
-          assignee: "Rohan Verma (Tech Lead)",
-          criteria: [
-            "Integrate UPI Intent flow & QR code tokenization via Razorpay SDK",
-            "Configure real-time webhook listener with HMAC-SHA256 signature verification",
-            "Set up automatic WhatsApp and Email payment receipts via Gupshup/Resend",
-            "Validate fallback netbanking and RuPay card transaction flows",
-          ],
-          estimate: "6 Hours (2 Days)",
-        });
-      }
-      setAiGenerating(false);
-    }, 450);
-  };
-
-  const moveTask = (taskId: string, targetCol: "todo" | "in_progress" | "completed") => {
-    setDemoTasks((prev) =>
-      prev.map((t) => (t.id === taskId ? { ...t, column: targetCol } : t))
-    );
-  };
-
-  const toggleChecklist = (id: string) => {
-    setEmployeeChecklist((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, done: !item.done } : item))
-    );
-  };
-
-  // Monthly Hours & Rupees Calculation for ROI section (Average ₹1,200/hr in Indian tech & SMB ecosystem)
-  const totalHoursSavedMonthly = teamSize * hoursWastedPerPerson * 4.2;
-  const totalRupeesSavedMonthly = Math.round(totalHoursSavedMonthly * 1200);
-
-  const faqs = [
-    {
-      q: "How does TASQ-ONE completely eliminate status check-in meetings?",
-      a: "Instead of asking 'What are you working on?' across WhatsApp group chats or daily standup calls, TASQ-ONE provides a live, verified execution matrix. When team members mark tasks done or move them through columns, automated updates dispatch to your Slack channel and a weekly summary is compiled for management. Leaders get 100% visibility in 5 seconds without disturbing developers.",
-    },
-    {
-      q: "What makes the Groq Llama 3.3 AI engine different from typical AI summaries?",
-      a: "TASQ-ONE does not produce generic fluff. You give it a 5-word sentence (e.g. 'Deploy Redis cluster with failover'), and it produces concrete technical Acceptance Criteria, Definition of Done items, dependency checks, and routes the task to the engineer with the lowest open backlog in under 1 second.",
-    },
-    {
-      q: "How does TASQ-ONE enforce Task Dependency Blocking (DAG)?",
-      a: "If Task B depends on Task A, TASQ-ONE visually links them and prevents Task B from being marked 'In Progress' or 'Completed' until Task A is verified Done. This eliminates broken builds, premature merges, and communication bottlenecks.",
-    },
-    {
-      q: "Is the ₹0 Free Pilot really free forever with no credit card required?",
-      a: "Yes. Our starter tier is 100% free with core sprint management, employee morning focus views, AI task decomposition, and multi-tenant RLS isolation for up to 10 members. No credit card or UPI mandate is required to sign up or invite colleagues.",
-    },
-    {
-      q: "Can we install TASQ-ONE as a mobile app on iOS and Android?",
-      a: "Yes. TASQ-ONE is built as an ultra-fast installable Progressive Web App (PWA) with responsive touch optimization, offline caching, and a dedicated 'Due Today' morning mode tailored for mobile screens.",
-    },
-    {
-      q: "How is our company data protected and isolated from other tenants?",
-      a: "Every workspace is isolated at the database engine level via PostgreSQL Row-Level Security (RLS) policies and cryptographically verified JWT tokens. No tenant can ever view or query another company's records.",
-    },
-  ];
 
   return (
-    <div className="min-h-screen bg-white bg-[radial-gradient(#d1d5db_1px,transparent_1px)] [background-size:24px_24px] text-slate-900 selection:bg-indigo-500/20 selection:text-indigo-900 font-sans antialiased">
-      {/* ======================================================================== */}
-      {/* 1. EXECUTIVE HEADER — REUSABLE MARKETING NAVIGATION                      */}
-      {/* ======================================================================== */}
+    <div className="min-h-screen overflow-x-clip bg-white text-slate-900 selection:bg-indigo-500/20">
       <MarketingNav />
 
-      {/* ======================================================================== */}
-      {/* 2. HERO SECTION — EXACT COLORING & TEXTURE MATCHING SCREENSHOT           */}
-      {/* ======================================================================== */}
-      <section className="relative pt-12 pb-16 sm:pt-20 sm:pb-24 overflow-hidden">
-        {/* Soft Radial Ambient Lighting */}
-        <div className="absolute inset-0 pointer-events-none overflow-hidden" aria-hidden="true">
-          <div className="absolute -top-32 left-1/2 -translate-x-1/2 w-[800px] h-[500px] rounded-full bg-gradient-radial from-indigo-100/40 via-purple-50/20 to-transparent blur-3xl" />
-        </div>
+      {/* 1. SPLIT ASYMMETRIC HERO */}
+      <section className="relative border-b border-slate-200/80 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-indigo-100/60 via-white to-slate-50 pt-12 pb-16 sm:pt-20 sm:pb-24">
+        <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:gap-12 lg:px-8">
+          {/* Left Column */}
+          <div className="space-y-6 lg:col-span-6">
+            <div className="inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-white px-3.5 py-1.5 text-xs font-bold text-indigo-700 shadow-xs">
+              <span className="h-2 w-2 rounded-full bg-emerald-500" />
+              <span>TASQ-ONE v3.0 • Unified Team Work OS</span>
+            </div>
 
-        {/* Content */}
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-7 relative z-10">
-          {/* Pill Badge */}
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-indigo-50/90 border border-indigo-200/80 text-xs font-semibold text-indigo-600 shadow-2xs">
-            <span className="h-2 w-2 rounded-full bg-indigo-600" />
-            <span>AI Task OS • The Smarter Way for Growing Teams</span>
-          </div>
-
-          {/* Core Problem-Solving Headline with Exact Screenshot Colors */}
-          <div className="space-y-1 sm:space-y-2">
-            <h1 className="text-4xl sm:text-6xl lg:text-7xl font-black tracking-tight text-[#0B0F19] max-w-5xl mx-auto leading-[1.08]">
-              Stop Managing Tasks in
+            <h1 className="text-3xl font-black tracking-tight text-slate-950 sm:text-5xl lg:leading-[1.1]">
+              One calm workspace for{" "}
+              <span className="bg-gradient-to-r from-indigo-600 via-violet-600 to-sky-600 bg-clip-text text-transparent">
+                tasks, chat, docs &amp; AI
+              </span>
             </h1>
-            <div className="text-4xl sm:text-6xl lg:text-7xl font-black tracking-tight leading-[1.08]">
-              <span className="text-[#F43F5E]">WhatsApp &amp; Messy </span>
-              <span className="bg-gradient-to-r from-[#EA580C] via-[#D97706] to-[#F59E0B] bg-clip-text text-transparent">
-                Spreadsheets
+
+            <p className="max-w-xl text-sm leading-relaxed text-slate-600 sm:text-base">
+              Replace scattered chats and spreadsheets with role-ready portals for Admins, Managers,
+              HR, and Employees—synced live across desktop and mobile.
+            </p>
+
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <Link
+                href="/signup"
+                className="inline-flex items-center justify-center gap-2 rounded-2xl bg-slate-950 px-7 py-3.5 text-sm font-bold text-white shadow-lg transition hover:bg-indigo-600 active:scale-[0.98]"
+              >
+                <span>Start Free Workspace</span>
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+              <Link
+                href="/login"
+                className="inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-300 bg-white px-7 py-3.5 text-sm font-bold text-slate-800 transition hover:bg-slate-50"
+              >
+                <span>Sign In</span>
+              </Link>
+              <Link
+                href="/features"
+                className="inline-flex items-center justify-center px-3 py-2 text-sm font-semibold text-indigo-700 hover:underline"
+              >
+                All Features →
+              </Link>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2 text-xs font-medium text-slate-500">
+              <span className="inline-flex items-center gap-1.5">
+                <Check className="h-4 w-4 text-emerald-600" /> Instant Profile &amp; Task Sync
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Check className="h-4 w-4 text-emerald-600" /> Role-Scoped Search
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Check className="h-4 w-4 text-emerald-600" /> Private P2P Calls
               </span>
             </div>
           </div>
 
-          {/* Sub-headline */}
-          <p className="text-slate-600 text-sm sm:text-base lg:text-lg max-w-2xl mx-auto leading-relaxed font-normal pt-1">
-            Assign tasks clearly, track real-time progress, and eliminate endless follow-up meetings. Built for founders, managers, and teams who want complete clarity without software complexity.
-          </p>
-
-          {/* 3-Button Cluster Exactly Matching Screenshot */}
-          <div className="flex flex-wrap items-center justify-center gap-3.5 pt-3">
-            {/* 1. Primary Royal Blue CTA */}
-            <Link
-              href="/signup"
-              className="px-7 py-3.5 rounded-2xl bg-[#4F46E5] hover:bg-[#4338CA] text-white font-extrabold text-sm sm:text-base shadow-lg shadow-indigo-300/50 transition-all flex items-center justify-center gap-2 group cursor-pointer"
-            >
-              <span>Get Started Free</span>
-              <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
-            </Link>
-
-            {/* 2. Explore Live Workspace Demo */}
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab("kanban");
-                scrollToSection("workspace-experience");
-              }}
-              className="px-6 py-3.5 rounded-2xl bg-white hover:bg-slate-50 text-slate-900 font-bold text-sm sm:text-base border border-slate-200/90 shadow-sm transition-all flex items-center justify-center gap-2.5 cursor-pointer"
-            >
-              <Play className="w-4 h-4 text-indigo-600 stroke-[2.5]" />
-              <span>Explore Live Workspace Demo</span>
-            </button>
-
-            {/* 3. Employee Daily View (Mint Green Pill) */}
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab("employee");
-                scrollToSection("workspace-experience");
-              }}
-              className="px-6 py-3.5 rounded-2xl bg-[#ecfdf5] hover:bg-[#d1fae5] text-[#065f46] font-bold text-sm sm:text-base border border-[#a7f3d0] shadow-2xs transition-all flex items-center justify-center gap-2.5 cursor-pointer"
-            >
-              <CheckSquare className="w-4 h-4 text-[#059669] stroke-[2.5]" />
-              <span>Employee Daily View</span>
-            </button>
-          </div>
-
-          {/* 3 Key Value Highlights */}
-
-        </div>
-      </section>
-
-      {/* ======================================================================== */}
-      {/* 3. TASQ-ONE WORKSPACE EXPERIENCE — SPRINT DELIVERY BOARD                 */}
-      {/* ======================================================================== */}
-      <section id="workspace-experience" className="py-14 sm:py-20 bg-slate-50/70 border-y border-slate-200 relative">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
-          {/* Section Heading */}
-          <div className="text-center space-y-2.5 max-w-2xl mx-auto">
-            <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-xs font-mono font-bold text-indigo-700 uppercase tracking-wide">
-              TASQ-ONE Workspace Experience
-            </div>
-            <h2 className="text-2xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
-              Sprint Delivery Board
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              Real-time status across all active team deliverables. Drag tasks, get AI workload recommendations, and view immediate execution progress.
-            </p>
-          </div>
-
-          {/* Simulator Container */}
-          <div className="rounded-3xl bg-white border border-slate-200 shadow-xl overflow-hidden">
-            {/* Top Workspace Header Bar */}
-            <div className="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="h-7 w-7 rounded-lg bg-indigo-600 flex items-center justify-center text-white font-bold text-xs shadow-xs">
-                  <CheckCheck className="w-4 h-4" />
+          {/* Right Column: Live Interactive Workspace Card */}
+          <div className="lg:col-span-6">
+            <div className="rounded-3xl border border-slate-200/90 bg-white p-4 shadow-2xl shadow-indigo-950/10 sm:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                <div className="flex items-center gap-2">
+                  <span className="h-2.5 w-2.5 rounded-full bg-rose-400" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-amber-400" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
+                  <span className="ml-2 text-xs font-bold text-slate-700">Live Role Switcher</span>
                 </div>
-                <div>
-                  <div className="text-xs font-bold text-slate-900 flex items-center gap-2">
-                    <span>All Tasks On Track</span>
-                    <span className="px-2 py-0.5 text-[10px] font-mono font-bold rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 flex items-center gap-1">
-                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                      Live Synced
-                    </span>
-                  </div>
-                </div>
+                <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                  Live Sync
+                </span>
               </div>
 
-              {/* View Switcher Tabs */}
-              <div className="flex items-center p-1 rounded-2xl bg-slate-200/80 border border-slate-300/80 gap-1 text-xs font-bold">
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("kanban")}
-                  className={`px-3.5 py-2 rounded-xl transition-all flex items-center gap-2 cursor-pointer ${activeTab === "kanban"
-                    ? "bg-white text-indigo-700 shadow-xs border border-slate-200 font-extrabold"
-                    : "text-slate-600 hover:text-slate-900"
+              {/* Role Selector Pills */}
+              <div className="mt-4 grid grid-cols-4 gap-1.5 rounded-xl bg-slate-100 p-1">
+                {(Object.keys(ROLE_EXPERIENCE) as RoleKey[]).map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setSelectedRole(key)}
+                    className={`cursor-pointer rounded-lg py-2 text-xs font-bold transition ${
+                      selectedRole === key
+                        ? "bg-white text-indigo-700 shadow-xs"
+                        : "text-slate-600 hover:text-slate-900"
                     }`}
-                >
-                  <LayoutDashboard className="w-3.5 h-3.5" />
-                  <span>Sprint Board</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("ai")}
-                  className={`px-3.5 py-2 rounded-xl transition-all flex items-center gap-2 cursor-pointer ${activeTab === "ai"
-                    ? "bg-white text-indigo-700 shadow-xs border border-slate-200 font-extrabold"
-                    : "text-slate-600 hover:text-slate-900"
-                    }`}
-                >
-                  <Bot className="w-3.5 h-3.5" />
-                  <span>AI Decomposer</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("employee")}
-                  className={`px-3.5 py-2 rounded-xl transition-all flex items-center gap-2 cursor-pointer ${activeTab === "employee"
-                    ? "bg-white text-indigo-700 shadow-xs border border-slate-200 font-extrabold"
-                    : "text-slate-600 hover:text-slate-900"
-                    }`}
-                >
-                  <CheckSquare className="w-3.5 h-3.5" />
-                  <span>Due Today Focus</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("broadcast")}
-                  className={`px-3.5 py-2 rounded-xl transition-all flex items-center gap-2 cursor-pointer ${activeTab === "broadcast"
-                    ? "bg-white text-indigo-700 shadow-xs border border-slate-200 font-extrabold"
-                    : "text-slate-600 hover:text-slate-900"
-                    }`}
-                >
-                  <Bell className="w-3.5 h-3.5" />
-                  <span>Automated Alerts</span>
-                </button>
+                  >
+                    {ROLE_EXPERIENCE[key].label}
+                  </button>
+                ))}
               </div>
-            </div>
 
-            {/* TAB 1: SPRINT KANBAN MATRIX */}
-            {activeTab === "kanban" && (
-              <div className="p-5 sm:p-7 space-y-5">
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                  {/* Column: To Do (2) - Pending */}
-                  <div className="rounded-2xl bg-slate-50/80 border border-slate-200 p-4 space-y-3.5">
-                    <div className="flex items-center justify-between pb-1 border-b border-slate-200">
-                      <div className="flex items-center gap-2">
-                        <span className="h-2.5 w-2.5 rounded-full bg-slate-400" />
-                        <span className="font-extrabold text-xs text-slate-800">
-                          To Do ({demoTasks.filter((t) => t.column === "todo").length})
-                        </span>
-                      </div>
-                      <span className="text-[10px] text-slate-500 font-mono font-bold bg-slate-200/80 px-2 py-0.5 rounded">
-                        Pending
-                      </span>
-                    </div>
-
-                    <div className="space-y-3">
-                      {demoTasks
-                        .filter((t) => t.column === "todo")
-                        .map((task) => (
-                          <div
-                            key={task.id}
-                            className="p-3.5 rounded-xl bg-white border border-slate-200 shadow-xs hover:border-indigo-400 hover:shadow-md transition-all space-y-2.5"
-                          >
-                            <div className="flex items-center justify-between gap-1">
-                              <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 font-bold">
-                                {task.tag}
-                              </span>
-                              <span className="text-[10px] font-mono font-bold text-slate-500 uppercase">
-                                {task.priority}
-                              </span>
-                            </div>
-                            <div className="font-bold text-xs text-slate-900 leading-snug">{task.title}</div>
-                            <p className="text-[11px] text-slate-500 leading-relaxed">{task.desc}</p>
-                            <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs">
-                              <div className="flex items-center gap-2">
-                                <div className="h-6 w-6 rounded-full bg-indigo-100 text-indigo-700 font-black text-[10px] flex items-center justify-center border border-indigo-200">
-                                  {task.assignee.charAt(0)}
-                                </div>
-                                <span className="text-slate-700 font-semibold text-[11px]">{task.assignee}</span>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => moveTask(task.id, "in_progress")}
-                                className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-[10px] transition-colors cursor-pointer"
-                              >
-                                Start →
-                              </button>
-                            </div>
-                          </div>
-                        ))}
-                    </div>
-                  </div>
-
-                  {/* Column: In Progress (2) - Active */}
-                  <div className="rounded-2xl bg-slate-50/80 border-2 border-indigo-200 p-4 space-y-3.5">
-                    <div className="flex items-center justify-between pb-1 border-b border-indigo-100">
-                      <div className="flex items-center gap-2">
-                        <span className="h-2.5 w-2.5 rounded-full bg-amber-500 animate-pulse" />
-                        <span className="font-extrabold text-xs text-slate-800">
-                          In Progress ({demoTasks.filter((t) => t.column === "in_progress").length})
-                        </span>
-                      </div>
-                      <span className="text-[10px] text-amber-800 font-mono font-bold bg-amber-100 px-2 py-0.5 rounded">
-                        Active
-                      </span>
-                    </div>
-
-                    <div className="space-y-3">
-                      {demoTasks
-                        .filter((t) => t.column === "in_progress")
-                        .map((task) => (
-                          <div
-                            key={task.id}
-                            className="p-3.5 rounded-xl bg-white border-2 border-indigo-400 shadow-md transition-all space-y-2.5"
-                          >
-                            <div className="flex items-center justify-between gap-1">
-                              <span className="text-[10px] px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-bold">
-                                {task.tag}
-                              </span>
-                              <span
-                                className={`text-[10px] px-2 py-0.5 rounded font-mono font-bold uppercase ${task.priority === "urgent"
-                                  ? "bg-rose-50 text-rose-700 border border-rose-200"
-                                  : "bg-amber-50 text-amber-700 border border-amber-200"
-                                  }`}
-                              >
-                                {task.priority}
-                              </span>
-                            </div>
-                            <div className="font-bold text-xs text-slate-900 leading-snug">{task.title}</div>
-                            <p className="text-[11px] text-slate-500 leading-relaxed">{task.desc}</p>
-                            <div className="flex items-center gap-1.5 text-[10px] font-mono font-semibold text-amber-800 bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200">
-                              <Clock className="w-3.5 h-3.5 text-amber-600" />
-                              <span>{task.due}</span>
-                            </div>
-                            <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs">
-                              <div className="flex items-center gap-2">
-                                <div className="h-6 w-6 rounded-full bg-amber-100 text-amber-800 font-black text-[10px] flex items-center justify-center border border-amber-200">
-                                  {task.assignee.charAt(0)}
-                                </div>
-                                <span className="text-slate-700 font-semibold text-[11px]">{task.assignee}</span>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => moveTask(task.id, "completed")}
-                                className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[10px] shadow-xs transition-colors cursor-pointer"
-                              >
-                                Mark Done ✓
-                              </button>
-                            </div>
-                          </div>
-                        ))}
-                    </div>
-                  </div>
-
-                  {/* Column: Completed (1) - Done */}
-                  <div className="rounded-2xl bg-slate-50/80 border border-slate-200 p-4 space-y-3.5">
-                    <div className="flex items-center justify-between pb-1 border-b border-slate-200">
-                      <div className="flex items-center gap-2">
-                        <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
-                        <span className="font-extrabold text-xs text-slate-800">
-                          Completed ({demoTasks.filter((t) => t.column === "completed").length})
-                        </span>
-                      </div>
-                      <span className="text-[10px] text-emerald-800 font-mono font-bold bg-emerald-100 px-2 py-0.5 rounded">
-                        Done
-                      </span>
-                    </div>
-
-                    <div className="space-y-3">
-                      {demoTasks
-                        .filter((t) => t.column === "completed")
-                        .map((task) => (
-                          <div
-                            key={task.id}
-                            className="p-3.5 rounded-xl bg-white border border-emerald-200 shadow-xs transition-all space-y-2.5 opacity-95"
-                          >
-                            <div className="flex items-center justify-between gap-1">
-                              <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold">
-                                {task.tag}
-                              </span>
-                              <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold">
-                                Verified
-                              </span>
-                            </div>
-                            <div className="font-bold text-xs text-slate-500 line-through leading-snug">{task.title}</div>
-                            <p className="text-[11px] text-slate-400 leading-relaxed">{task.desc}</p>
-                            <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs">
-                              <div className="flex items-center gap-2">
-                                <div className="h-6 w-6 rounded-full bg-emerald-100 text-emerald-800 font-black text-[10px] flex items-center justify-center border border-emerald-200">
-                                  {task.assignee.charAt(0)}
-                                </div>
-                                <span className="text-slate-400 text-[11px]">{task.assignee}</span>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => moveTask(task.id, "todo")}
-                                className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[10px] transition-colors cursor-pointer"
-                              >
-                                Reopen ↺
-                              </button>
-                            </div>
-                          </div>
-                        ))}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* TAB 2: AI TASK DECOMPOSER */}
-            {activeTab === "ai" && (
-              <div className="p-5 sm:p-7 space-y-5">
-                <div className="space-y-2.5">
-                  <label className="text-xs font-bold text-slate-800 flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-indigo-600" />
-                    <span>Enter any natural language task spec to structure via Groq Llama 3.3 70B:</span>
-                  </label>
-                  <div className="flex flex-col sm:flex-row gap-2.5">
-                    <input
-                      type="text"
-                      value={aiPrompt}
-                      onChange={(e) => setAiPrompt(e.target.value)}
-                      placeholder="e.g. Prepare Client Proposal or Database Index Optimization..."
-                      className="w-full px-4 py-3 rounded-xl bg-white border border-slate-300 text-slate-900 text-xs sm:text-sm focus:outline-none focus:border-indigo-600 shadow-xs"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => handleSimulateAi(aiPrompt)}
-                      disabled={aiGenerating}
-                      className="px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs sm:text-sm shadow-md shadow-indigo-200 transition-all shrink-0 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                    >
-                      {aiGenerating ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-                      <span>Structure Ticket</span>
-                    </button>
-                  </div>
-
-                  {/* Presets */}
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
-                    <span className="text-[11px] text-slate-500 font-mono font-semibold">Try sample specs:</span>
-                    <button
-                      type="button"
-                      onClick={() => handleSimulateAi("Prepare Enterprise Tier SLA & Security Addendum")}
-                      className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-medium transition-colors cursor-pointer border border-slate-200"
-                    >
-                      Client Proposal
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleSimulateAi("PostgreSQL Query Optimization & B-Tree Indexing")}
-                      className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-medium transition-colors cursor-pointer border border-slate-200"
-                    >
-                      Database Indexing
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleSimulateAi("Implement Apple Pay & optimize mobile checkout latency")}
-                      className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-medium transition-colors cursor-pointer border border-slate-200"
-                    >
-                      Mobile Redesign
-                    </button>
-                  </div>
+              {/* Active Role Preview Body */}
+              <div className="mt-4 space-y-4 rounded-2xl border border-slate-100 bg-slate-50/80 p-4 sm:p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r ${activeRole.accent} px-3 py-1 text-[11px] font-bold text-white`}
+                  >
+                    <Briefcase className="h-3 w-3" />
+                    {activeRole.label} Portal
+                  </span>
+                  <code className="rounded bg-white px-2 py-0.5 text-[11px] font-mono text-slate-500 border border-slate-200">
+                    {activeRole.routeHint}
+                  </code>
                 </div>
 
-                {/* AI Result Card */}
-                <div className="p-5 rounded-2xl bg-slate-50 border-2 border-indigo-200/80 space-y-4 shadow-sm">
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
-                    <div className="flex items-center gap-2.5">
-                      <span className="text-xs font-mono font-black text-indigo-700 px-2 py-0.5 bg-indigo-50 rounded-md border border-indigo-200">
-                        {aiResult.key}
-                      </span>
-                      <span className="text-sm font-extrabold text-slate-900">{aiResult.title}</span>
-                    </div>
-                    <div className="flex items-center gap-2 text-xs font-mono">
-                      <span className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200 font-extrabold uppercase">
-                        {aiResult.priority}
-                      </span>
-                      <span className="px-2 py-0.5 rounded-md bg-white text-slate-700 border border-slate-200 font-bold">
-                        Estimate: {aiResult.estimate}
-                      </span>
-                    </div>
-                  </div>
+                <h3 className="text-base font-bold text-slate-900">{activeRole.headline}</h3>
 
-                  <div className="text-xs text-slate-600">
-                    Recommended Assignee: <strong className="text-slate-900 font-bold">{aiResult.assignee}</strong> ({aiResult.department})
-                  </div>
-
-                  <div className="space-y-2">
-                    <div className="text-xs font-mono font-bold text-slate-800 uppercase tracking-wider">
-                      Acceptance Criteria (Definition of Done):
-                    </div>
-                    <ul className="space-y-1.5 text-xs text-slate-700">
-                      {aiResult.criteria.map((c, i) => (
-                        <li key={i} className="flex items-start gap-2">
-                          <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                          <span className="leading-relaxed">{c}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* TAB 3: DUE TODAY FOCUS VIEW */}
-            {activeTab === "employee" && (
-              <div className="p-5 sm:p-7 space-y-5 max-w-2xl mx-auto">
-                <div className="p-4 rounded-2xl bg-gradient-to-r from-indigo-50 via-slate-50 to-white border border-indigo-100 space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-mono font-extrabold text-indigo-700 uppercase tracking-wider">Morning Protocol</span>
-                    <span className="text-xs font-mono font-bold text-slate-600 bg-white px-2 py-0.5 rounded border border-slate-200">
-                      {employeeChecklist.filter((i) => i.done).length} of {employeeChecklist.length} Complete
-                    </span>
-                  </div>
-                  <h3 className="text-base font-extrabold text-slate-900">Good Morning, Sarah Jenkins</h3>
-                  <p className="text-xs text-slate-600">
-                    Here are your active deliverables for today. Zero meeting distractions.
-                  </p>
-                </div>
-
-                <div className="space-y-3">
-                  {employeeChecklist.map((item) => (
-                    <div
-                      key={item.id}
-                      onClick={() => toggleChecklist(item.id)}
-                      className={`p-4 rounded-2xl border transition-all flex items-center justify-between gap-3 cursor-pointer ${item.done
-                        ? "bg-slate-50 border-slate-200 opacity-80"
-                        : "bg-white border-slate-200 hover:border-indigo-400 shadow-sm"
-                        }`}
-                    >
-                      <div className="flex items-center gap-3.5">
-                        <div
-                          className={`h-5 w-5 rounded-lg flex items-center justify-center border transition-colors ${item.done
-                            ? "bg-emerald-600 border-emerald-600 text-white"
-                            : "border-slate-300 bg-white"
-                            }`}
-                        >
-                          {item.done && <Check className="w-3.5 h-3.5" />}
-                        </div>
-                        <div>
-                          <div className={`text-xs sm:text-sm font-bold ${item.done ? "line-through text-slate-400" : "text-slate-900"}`}>
-                            {item.title}
-                          </div>
-                          <div className="text-[10px] text-slate-500 font-mono mt-0.5">{item.tag}</div>
-                        </div>
-                      </div>
-
-                      <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 border border-slate-200">
-                        {item.duration}
-                      </span>
-                    </div>
+                <ul className="space-y-2 text-xs text-slate-600">
+                  {activeRole.bullets.map((b) => (
+                    <li key={b} className="flex items-start gap-2">
+                      <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                      <span>{b}</span>
+                    </li>
                   ))}
+                </ul>
+
+                <div className="grid grid-cols-3 gap-2 pt-1 text-center">
+                  <div className="rounded-xl border border-slate-200 bg-white p-2.5">
+                    <p className="text-[10px] font-semibold text-slate-400">SEARCH</p>
+                    <p className="text-xs font-bold text-slate-900 mt-0.5">Role-Scoped</p>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 bg-white p-2.5">
+                    <p className="text-[10px] font-semibold text-slate-400">PROFILE</p>
+                    <p className="text-xs font-bold text-slate-900 mt-0.5">Global Sync</p>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 bg-white p-2.5">
+                    <p className="text-[10px] font-semibold text-slate-400">CALLS</p>
+                    <p className="text-xs font-bold text-slate-900 mt-0.5">P2P Private</p>
+                  </div>
                 </div>
               </div>
-            )}
+            </div>
+          </div>
+        </div>
+      </section>
 
-            {/* TAB 4: AUTOMATED ALERTS */}
-            {activeTab === "broadcast" && (
-              <div className="p-5 sm:p-7 space-y-6 max-w-3xl mx-auto">
-                <div className="space-y-1 text-center">
-                  <h3 className="text-base font-extrabold text-slate-900">Proactive Multi-Channel Notifications</h3>
-                  <p className="text-xs text-slate-600">
-                    Dispatched automatically to Slack and email before deadlines are ever missed.
+      {/* 2. HOW IT WORKS (3-STEP HORIZONTAL STRIP) */}
+      <section className="border-b border-slate-200/80 bg-slate-50 py-12 sm:py-16">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="grid gap-6 md:grid-cols-3">
+            {[
+              {
+                step: "01",
+                title: "Set Up Your Team in Seconds",
+                desc: "Add Admins, Managers, HR, and Employees—everyone automatically gets a clean portal tailored to their role.",
+                icon: Users,
+              },
+              {
+                step: "02",
+                title: "Work Together in Real Time",
+                desc: "Track tasks across 4 views, discuss in channels with @mentions, write docs, and hop into private Quick Calls.",
+                icon: Search,
+              },
+              {
+                step: "03",
+                title: "Measure Progress & Stay Aligned",
+                desc: "Use AI Helper for quick answers and summaries, and check Burndown, Burnup, and Velocity inside Team Reports.",
+                icon: BarChart3,
+              },
+            ].map((item) => {
+              const Icon = item.icon;
+              return (
+                <div
+                  key={item.step}
+                  className="flex gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
+                >
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-950 text-xs font-black text-white">
+                    {item.step}
+                  </div>
+                  <div>
+                    <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
+                      <Icon className="h-4 w-4 text-indigo-600" />
+                      {item.title}
+                    </h3>
+                    <p className="mt-1 text-xs leading-relaxed text-slate-600">{item.desc}</p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* 3. BENTO GRID MODULES */}
+      <section className="py-16 sm:py-22">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-indigo-600">
+                Modular Workspace
+              </p>
+              <h2 className="mt-1 text-2xl font-black tracking-tight text-slate-950 sm:text-3xl">
+                Built for Real Daily Work
+              </h2>
+            </div>
+            <Link
+              href="/features"
+              className="text-xs font-bold text-indigo-600 hover:underline sm:text-sm"
+            >
+              See full feature breakdown →
+            </Link>
+          </div>
+
+          <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {BENTO_FEATURES.map((f) => {
+              const Icon = f.icon;
+              return (
+                <div
+                  key={f.title}
+                  className={`rounded-2xl border border-slate-200 bg-slate-50/70 p-6 transition hover:border-indigo-300 hover:bg-white hover:shadow-md ${f.span}`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`inline-flex h-10 w-10 items-center justify-center rounded-xl border ${f.tone}`}
+                    >
+                      <Icon className="h-5 w-5" />
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                        f.badge === "Coming Soon"
+                          ? "bg-amber-100 text-amber-800"
+                          : "bg-emerald-100 text-emerald-800"
+                      }`}
+                    >
+                      {f.badge === "Coming Soon" && <Clock className="h-3 w-3" />}
+                      {f.badge}
+                    </span>
+                  </div>
+                  <h3 className="mt-4 text-base font-bold text-slate-900">{f.title}</h3>
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-600">{f.desc}</p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* 3B. AFFORDABLE ALTERNATIVE TO SLACK & ATLASSIAN (ENGLISH + HINDI SEO / AEO / GEO) */}
+      <section className="border-t border-slate-200/80 bg-white py-14 sm:py-20">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
+        />
+        <div className="mx-auto max-w-7xl space-y-10 px-4 sm:px-6 lg:px-8">
+          <div className="grid gap-8 lg:grid-cols-12 lg:items-start">
+            <div className="space-y-4 lg:col-span-7">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-700">
+                <Sparkles className="h-3.5 w-3.5" />
+                Alternative to Slack &amp; Atlassian • ~90% Core Parity
+              </span>
+              <h2 className="text-2xl font-black tracking-tight text-slate-950 sm:text-3xl">
+                TASQ-ONE – Affordable AI-Powered Business Management &amp; Collaboration Platform
+              </h2>
+              <p className="text-xs leading-relaxed text-slate-600 sm:text-sm">
+                TASQ-ONE is an all-in-one business management and team collaboration platform built
+                for small businesses, startups, freelancers, and growing organizations that need
+                powerful workplace tools without expensive enterprise subscriptions to multiple tools
+                like Slack and Atlassian.
+              </p>
+              <p className="text-xs leading-relaxed text-slate-600 sm:text-sm">
+                <strong>The Problem It Solves:</strong> Small businesses and freelancers should not
+                have to invest in multiple costly subscriptions just to manage teams, projects,
+                communication, and daily operations. TASQ-ONE brings approximately 90% of the core
+                workplace functionalities into one centralized, user-friendly Work Operating System
+                (Work OS).
+              </p>
+              <div className="grid gap-3 pt-2 sm:grid-cols-2">
+                <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-4 text-xs">
+                  <p className="font-bold text-slate-900">Our Vision</p>
+                  <p className="mt-1 leading-relaxed text-slate-600">
+                    Make powerful business management and collaboration technology accessible and
+                    affordable for teams of every size—from freelancers to growing companies.
                   </p>
                 </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                  {/* Slack Dispatch Preview */}
-                  <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-3">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-extrabold text-slate-900 flex items-center gap-1.5">
-                        <Hash className="w-4 h-4 text-indigo-600" />
-                        <span>#engineering-sprint</span>
-                      </span>
-                      <span className="text-[10px] text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded font-mono font-bold border border-emerald-200">● Live Channel</span>
-                    </div>
-                    <div className="p-3 rounded-xl bg-slate-50 border-l-4 border-indigo-600 text-xs space-y-1.5">
-                      <div className="font-bold text-slate-900">🚨 Urgent Deliverable Due in 2 Hours</div>
-                      <p className="text-[11px] text-slate-600 leading-snug">
-                        <strong>TSQ-103</strong>: Website Redesign Delivery
-                      </p>
-                      <div className="text-[10px] text-slate-500">Owner: Sarah Jenkins • Status: In Progress</div>
-                    </div>
-                    <div className="text-[10px] text-slate-400 font-mono">Dispatched to Slack Incoming Webhook</div>
-                  </div>
-
-                  {/* Resend Email Digest Preview */}
-                  <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-3">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-extrabold text-slate-900 flex items-center gap-1.5">
-                        <Send className="w-4 h-4 text-purple-600" />
-                        <span>Executive Email Digest</span>
-                      </span>
-                      <span className="text-[10px] text-slate-500 font-mono">Weekly Mon 9 AM</span>
-                    </div>
-                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1.5">
-                      <div className="font-bold text-slate-900">Sprint Velocity: 95% On-Time Delivery</div>
-                      <p className="text-[11px] text-slate-600 leading-snug">
-                        28 Deliverables Done • 0 Blockers • Mean Turnaround 3.8 Days
-                      </p>
-                      <div className="text-[10px] text-indigo-700 font-bold">Auto-compiled via Groq AI + Resend</div>
-                    </div>
-                    <div className="text-[10px] text-slate-400 font-mono">Sent to founders & team leaders</div>
-                  </div>
+                <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-4 text-xs">
+                  <p className="font-bold text-slate-900">Our Objective</p>
+                  <p className="mt-1 leading-relaxed text-slate-600">
+                    Streamline complex projects with AI-powered task generation and decomposition,
+                    multi-tenant SaaS isolation, RBAC, and PostgreSQL Row-Level Security (RLS).
+                  </p>
                 </div>
               </div>
-            )}
+            </div>
+
+            <div className="space-y-4 rounded-3xl border border-slate-200 bg-slate-50 p-6 lg:col-span-5">
+              <h3 className="text-sm font-bold text-slate-900">
+                Key Features &amp; Capabilities
+              </h3>
+              <ul className="grid gap-2 text-xs text-slate-700 sm:grid-cols-1">
+                {[
+                  "Unified workspace for team collaboration and business operations",
+                  "Team communication, channels, DMs, and @mention alerts",
+                  "Project and task management with Kanban boards and workflow tracking",
+                  "AI-powered task generation and project decomposition",
+                  "Multi-tenant SaaS architecture for independent company workspaces",
+                  "Advanced Role-Based Access Control (Admin, Manager, HR, Team Member)",
+                  "PostgreSQL Row-Level Security (RLS) for strict organizational data protection",
+                ].map((cap) => (
+                  <li key={cap} className="flex items-start gap-2">
+                    <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                    <span>{cap}</span>
+                  </li>
+                ))}
+              </ul>
+              <div className="rounded-2xl border border-indigo-200/80 bg-white p-4 text-xs">
+                <p className="font-bold text-indigo-700">
+                  हिंदी सारांश — Slack और Atlassian का किफायती विकल्प
+                </p>
+                <p className="mt-1 leading-relaxed text-slate-600">
+                  छोटे बिजनेस, स्टार्टअप्स और फ्रीलांसर के लिए TASQ-ONE एक सस्ता और आसान AI
+                  बिजनेस मैनेजमेंट प्लेटफॉर्म है। इसमें टीम चैट, प्रोजेक्ट व टास्क ट्रैकिंग, Kanban
+                  बोर्ड, AI टास्क जनरेशन, और रोल-बेस्ड डेटा सुरक्षा (RBAC + RLS) एक ही जगह
+                  मिलते हैं।
+                </p>
+              </div>
+            </div>
           </div>
         </div>
       </section>
 
-      {/* ======================================================================== */}
-      {/* 4. WHY TEAMS SWITCH TO TASQ-ONE (BEFORE VS AFTER)                        */}
-      {/* ======================================================================== */}
-      <section id="why-switch" className="py-14 sm:py-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
-          <div className="text-center space-y-2.5 max-w-2xl mx-auto">
-            <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-xs font-mono font-bold text-indigo-700 uppercase tracking-wide">
+      {/* 4. BEFORE VS WITH TASQ-ONE + FAQ TWO-COLUMN */}
+      <section className="border-t border-slate-200/80 bg-slate-50 py-16 sm:py-20">
+        <div className="mx-auto grid max-w-7xl gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:px-8">
+          {/* Left: Comparison */}
+          <div className="space-y-4 lg:col-span-5">
+            <h2 className="text-2xl font-black tracking-tight text-slate-950">
               Why Teams Switch to TASQ-ONE
-            </div>
-            <h2 className="text-2xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
-              Stop Losing Hours in Chaotic Group Chats
             </h2>
-            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              When work is scattered across messages, emails, and notes, deadlines get missed. TASQ-ONE creates one clear source of truth.
+            <p className="text-xs leading-relaxed text-slate-600 sm:text-sm">
+              Stop jumping between five separate apps just to assign work, send an update, and check
+              progress.
             </p>
+            <div className="space-y-3 pt-2">
+              <div className="rounded-2xl border border-rose-200/80 bg-white p-4 text-xs">
+                <p className="font-bold text-rose-700">Without TASQ-ONE</p>
+                <p className="mt-1 text-slate-600">
+                  Tasks lost in WhatsApp threads, outdated spreadsheets, and everyone seeing
+                  cluttered menus they don&apos;t use.
+                </p>
+              </div>
+              <div className="rounded-2xl border border-emerald-200 bg-white p-4 text-xs shadow-xs">
+                <p className="font-bold text-emerald-700">With TASQ-ONE</p>
+                <p className="mt-1 text-slate-600">
+                  One sticky-sidebar workspace with role-specific tools, targeted notifications,
+                  live profile sync, and clear team reports.
+                </p>
+              </div>
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* The Everyday Chaos Without TASQ-ONE */}
-            <div className="rounded-3xl bg-rose-50/50 border border-rose-200 p-7 sm:p-9 space-y-5 shadow-xs">
-              <div>
-                <div className="text-xs font-mono font-bold text-rose-700 uppercase tracking-wider">The Everyday Chaos</div>
-                <div className="text-lg font-extrabold text-slate-900 mt-1">Without TASQ-ONE</div>
-              </div>
-              <ul className="space-y-3.5 text-xs sm:text-sm text-slate-700">
-                <li className="flex items-start gap-3">
-                  <span className="text-rose-600 font-black text-base shrink-0 mt-[-2px]">✕</span>
-                  <span>Tasks get buried in noisy WhatsApp groups and lost email threads.</span>
-                </li>
-                <li className="flex items-start gap-3">
-                  <span className="text-rose-600 font-black text-base shrink-0 mt-[-2px]">✕</span>
-                  <span>Daily 45-minute status meetings where nobody has clear answers.</span>
-                </li>
-                <li className="flex items-start gap-3">
-                  <span className="text-rose-600 font-black text-base shrink-0 mt-[-2px]">✕</span>
-                  <span>Managers have to constantly chase employees with &quot;What are you working on?&quot;</span>
-                </li>
-                <li className="flex items-start gap-3">
-                  <span className="text-rose-600 font-black text-base shrink-0 mt-[-2px]">✕</span>
-                  <span>Overloaded teammates miss client deadlines because work was unbalanced.</span>
-                </li>
-              </ul>
-            </div>
-
-            {/* The Clear Workflow With TASQ-ONE */}
-            <div className="rounded-3xl bg-emerald-50/50 border border-emerald-200 p-7 sm:p-9 space-y-5 shadow-xs">
-              <div>
-                <div className="text-xs font-mono font-bold text-emerald-700 uppercase tracking-wider">The Clear Workflow</div>
-                <div className="text-lg font-extrabold text-slate-900 mt-1">With TASQ-ONE</div>
-              </div>
-              <ul className="space-y-3.5 text-xs sm:text-sm text-slate-700">
-                <li className="flex items-start gap-3">
-                  <span className="text-emerald-600 font-black text-base shrink-0 mt-[-2px]">✓</span>
-                  <span>One centralized board where every task has a clear owner and deadline.</span>
-                </li>
-                <li className="flex items-start gap-3">
-                  <span className="text-emerald-600 font-black text-base shrink-0 mt-[-2px]">✓</span>
-                  <span>Zero status meetings: check the live board anytime in 5 seconds.</span>
-                </li>
-                <li className="flex items-start gap-3">
-                  <span className="text-emerald-600 font-black text-base shrink-0 mt-[-2px]">✓</span>
-                  <span>AI Assistant writes clear instructions so employees know exactly what to do.</span>
-                </li>
-                <li className="flex items-start gap-3">
-                  <span className="text-emerald-600 font-black text-base shrink-0 mt-[-2px]">✓</span>
-                  <span>Automated Slack & Email reminders ensure nothing ever slips through the cracks.</span>
-                </li>
-              </ul>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ======================================================================== */}
-      {/* 5. MEASURABLE BUSINESS IMPACT                                           */}
-      {/* ======================================================================== */}
-      <section id="business-impact" className="py-14 sm:py-20 bg-slate-50/70 border-y border-slate-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
-          <div className="text-center space-y-2.5 max-w-2xl mx-auto">
-            <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-xs font-mono font-bold text-indigo-700 uppercase tracking-wide">
-              Measurable Business Impact
-            </div>
-            <h2 className="text-2xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
-              How TASQ-ONE Saves Time and Accelerates Growth
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              Transform chaotic project coordination into a smooth, self-driving execution engine.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {/* Impact 1 */}
-            <div className="p-6 rounded-3xl bg-white border border-slate-200 shadow-sm hover:shadow-md hover:border-indigo-300 transition-all space-y-2.5">
-              <div className="text-3xl sm:text-4xl font-black text-indigo-600">10+ Hrs</div>
-              <div className="font-extrabold text-xs sm:text-sm text-slate-900">Saved per Manager / Week</div>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Eliminate manual follow-up messages, status check calls, and repetitive task drafting.
-              </p>
-            </div>
-
-            {/* Impact 2 */}
-            <div className="p-6 rounded-3xl bg-white border border-slate-200 shadow-sm hover:shadow-md hover:border-emerald-300 transition-all space-y-2.5">
-              <div className="text-3xl sm:text-4xl font-black text-emerald-600">95%</div>
-              <div className="font-extrabold text-xs sm:text-sm text-slate-900">On-Time Task Delivery</div>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Automated reminders ensure tasks are finished before due dates, not days after.
-              </p>
-            </div>
-
-            {/* Impact 3 */}
-            <div className="p-6 rounded-3xl bg-white border border-slate-200 shadow-sm hover:shadow-md hover:border-purple-300 transition-all space-y-2.5">
-              <div className="text-3xl sm:text-4xl font-black text-purple-600">3x Faster</div>
-              <div className="font-extrabold text-xs sm:text-sm text-slate-900">Task Delegation Speed</div>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Let the AI Assistant turn vague ideas into detailed requirements in seconds.
-              </p>
-            </div>
-
-            {/* Impact 4 */}
-            <div className="p-6 rounded-3xl bg-white border border-slate-200 shadow-sm hover:shadow-md hover:border-blue-300 transition-all space-y-2.5">
-              <div className="text-3xl sm:text-4xl font-black text-blue-600">100% Free</div>
-              <div className="font-extrabold text-xs sm:text-sm text-slate-900">Zero Surprise Bills</div>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Full-featured pilot mode gives your team enterprise capabilities without costly subscriptions.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ======================================================================== */}
-      {/* 6. TAILORED SOLUTIONS                                                    */}
-      {/* ======================================================================== */}
-      <section id="tailored-solutions" className="py-14 sm:py-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
-          <div className="text-center space-y-2.5 max-w-2xl mx-auto">
-            <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-xs font-mono font-bold text-indigo-700 uppercase tracking-wide">
-              Tailored Solutions
-            </div>
-            <h2 className="text-2xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
-              Built for High-Velocity Teams & Growing Businesses
-            </h2>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {/* Card 1: Marketing & Agencies */}
-            <div className="p-7 rounded-3xl bg-white border border-slate-200 shadow-sm hover:shadow-md hover:border-indigo-400 transition-all space-y-3.5">
-              <div className="h-10 w-10 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600">
-                <Briefcase className="w-5 h-5" />
-              </div>
-              <div className="space-y-1">
-                <div className="text-xs font-mono font-bold text-indigo-600 uppercase">Multi-Client Sprints</div>
-                <h3 className="font-extrabold text-base text-slate-900">Client & Marketing Agencies</h3>
-              </div>
-              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                Juggle multiple client deliverables, share asset attachments, and ensure client deadlines are met without team burnout.
-              </p>
-            </div>
-
-            {/* Card 2: Software & Product Teams */}
-            <div className="p-7 rounded-3xl bg-white border border-slate-200 shadow-sm hover:shadow-md hover:border-emerald-400 transition-all space-y-3.5">
-              <div className="h-10 w-10 rounded-2xl bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-600">
-                <Terminal className="w-5 h-5" />
-              </div>
-              <div className="space-y-1">
-                <div className="text-xs font-mono font-bold text-emerald-600 uppercase">Fast Sprint Cycles</div>
-                <h3 className="font-extrabold text-base text-slate-900">Software & Product Teams</h3>
-              </div>
-              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                Plan weekly sprints, track feature bugs, and let the AI Assistant draft clear technical acceptance criteria for developers.
-              </p>
-            </div>
-
-            {/* Card 3: Operations & SMBs */}
-            <div className="p-7 rounded-3xl bg-white border border-slate-200 shadow-sm hover:shadow-md hover:border-amber-400 transition-all space-y-3.5">
-              <div className="h-10 w-10 rounded-2xl bg-amber-50 border border-amber-100 flex items-center justify-center text-amber-600">
-                <Building className="w-5 h-5" />
-              </div>
-              <div className="space-y-1">
-                <div className="text-xs font-mono font-bold text-amber-600 uppercase">Centralized Operations</div>
-                <h3 className="font-extrabold text-base text-slate-900">Operations & Fast-Growing SMBs</h3>
-              </div>
-              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                Manage day-to-day business checklists, billing follow-ups, hiring tasks, and inter-departmental projects in one place.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ======================================================================== */}
-      {/* 7. SIMPLE 3-STEP SETUP                                                  */}
-      {/* ======================================================================== */}
-      <section className="py-14 sm:py-20 bg-slate-50/70 border-y border-slate-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
-          <div className="text-center space-y-2.5 max-w-2xl mx-auto">
-            <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-xs font-mono font-bold text-indigo-700 uppercase tracking-wide">
-              Simple 3-Step Setup
-            </div>
-            <h2 className="text-2xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
-              Get Your Entire Team Up & Running in Under 2 Minutes
-            </h2>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {/* Step 01 */}
-            <div className="p-7 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-3 relative overflow-hidden">
-              <span className="text-4xl font-black text-indigo-200 font-mono">01</span>
-              <h3 className="font-extrabold text-base text-slate-900">Create Your Workspace</h3>
-              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                Sign up in 30 seconds, choose your organization name, and invite your team with simple passwordless links.
-              </p>
-            </div>
-
-            {/* Step 02 */}
-            <div className="p-7 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-3 relative overflow-hidden">
-              <span className="text-4xl font-black text-purple-200 font-mono">02</span>
-              <h3 className="font-extrabold text-base text-slate-900">Assign & Enhance with AI</h3>
-              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                Add your tasks to the board. Click &apos;Enhance with AI&apos; to automatically clarify requirements, set priorities, and assign.
-              </p>
-            </div>
-
-            {/* Step 03 */}
-            <div className="p-7 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-3 relative overflow-hidden">
-              <span className="text-4xl font-black text-emerald-200 font-mono">03</span>
-              <h3 className="font-extrabold text-base text-slate-900">Track & Deliver Without Chasing</h3>
-              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                Employees complete their daily checklist on mobile or desktop, while automated Slack & email alerts keep managers informed.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ======================================================================== */}
-      {/* 8. INTERACTIVE ROI / TIME SAVED CALCULATOR                               */}
-      {/* ======================================================================== */}
-      <section id="roi-calculator" className="py-14 sm:py-20">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
-          <div className="text-center space-y-2.5 max-w-2xl mx-auto">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-xs font-mono font-bold text-indigo-700 uppercase tracking-wide">
-              ROI Calculator
-            </div>
-            <h2 className="text-2xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
-              Calculate Your Team&apos;s Reclaimed Hours
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-600">
-              See how much time and payroll value your team reclaims each month by switching to TASQ-ONE.
-            </p>
-          </div>
-
-          <div className="p-6 sm:p-10 rounded-3xl bg-white border border-slate-200 shadow-lg grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
-            {/* Sliders */}
-            <div className="space-y-6">
-              <div className="space-y-2">
-                <div className="flex justify-between text-xs font-bold text-slate-900">
-                  <span>Team Size (Colleagues & Managers)</span>
-                  <span className="text-indigo-600 font-mono text-sm">{teamSize} Members</span>
-                </div>
-                <input
-                  type="range"
-                  min="2"
-                  max="50"
-                  value={teamSize}
-                  onChange={(e) => setTeamSize(parseInt(e.target.value, 10))}
-                  className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-indigo-600"
-                />
-                <div className="flex justify-between text-[10px] text-slate-400 font-mono">
-                  <span>2 Members</span>
-                  <span>50 Members</span>
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <div className="flex justify-between text-xs font-bold text-slate-900">
-                  <span>Hours Wasted Weekly on Status Follow-Ups per Person</span>
-                  <span className="text-indigo-600 font-mono text-sm">{hoursWastedPerPerson} Hours / Wk</span>
-                </div>
-                <input
-                  type="range"
-                  min="1"
-                  max="10"
-                  value={hoursWastedPerPerson}
-                  onChange={(e) => setHoursWastedPerPerson(parseInt(e.target.value, 10))}
-                  className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-indigo-600"
-                />
-                <div className="flex justify-between text-[10px] text-slate-400 font-mono">
-                  <span>1 Hour</span>
-                  <span>10 Hours</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Calculated Output Card */}
-            <div className="p-6 rounded-2xl bg-gradient-to-br from-indigo-50 via-slate-50 to-white border-2 border-indigo-200 text-center space-y-4 shadow-sm">
-              <div>
-                <span className="text-xs font-mono font-bold text-indigo-700 uppercase">Monthly Reclaimed Capacity</span>
-                <div className="text-4xl sm:text-5xl font-black text-slate-900 mt-1">
-                  {Math.round(totalHoursSavedMonthly)} <span className="text-base sm:text-lg font-bold text-slate-500">Hours / Mo</span>
-                </div>
-              </div>
-
-              <div className="pt-3 border-t border-slate-200">
-                <span className="text-xs text-slate-600 font-medium">Estimated Monthly Value Reclaimed:</span>
-                <div className="text-2xl sm:text-3xl font-extrabold text-emerald-600 mt-0.5">
-                  ₹{totalRupeesSavedMonthly.toLocaleString("en-IN")} <span className="text-xs text-slate-500 font-normal">/ month</span>
-                </div>
-              </div>
-
-              <Link
-                href="/signup"
-                className="inline-flex items-center justify-center gap-2 w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-md transition-colors"
-              >
-                <span>Reclaim This Time for ₹0 Free</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ======================================================================== */}
-      {/* 9. FREQUENTLY ASKED QUESTIONS                                           */}
-      {/* ======================================================================== */}
-      <section className="py-14 sm:py-20 bg-slate-50/70 border-t border-slate-200">
-        <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
-          <div className="text-center space-y-2.5">
-            <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-xs font-mono font-bold text-indigo-700 uppercase tracking-wide">
-              Got Questions?
-            </div>
-            <h2 className="text-2xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
-              Frequently Asked Questions
-            </h2>
-          </div>
-
-          <div className="space-y-3">
-            {faqs.map((faq, idx) => (
+          {/* Right: FAQ Accordion */}
+          <div className="space-y-3 lg:col-span-7">
+            <h3 className="text-lg font-bold text-slate-900">Common Questions</h3>
+            {FAQS.map((faq, idx) => (
               <div
-                key={idx}
-                className="rounded-2xl bg-white border border-slate-200 overflow-hidden shadow-xs"
+                key={faq.q}
+                className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs"
               >
                 <button
                   type="button"
                   onClick={() => setOpenFaq(openFaq === idx ? null : idx)}
-                  className="w-full p-4 text-left flex items-center justify-between gap-3 text-xs sm:text-sm font-bold text-slate-900 hover:text-indigo-600 transition-colors cursor-pointer"
+                  className="flex w-full cursor-pointer items-center justify-between gap-3 p-4 text-left text-xs font-bold text-slate-900 transition hover:text-indigo-600 sm:text-sm"
                 >
                   <span>{faq.q}</span>
                   <ChevronDown
-                    className={`w-4 h-4 text-slate-400 shrink-0 transition-transform ${openFaq === idx ? "rotate-180 text-indigo-600" : ""
-                      }`}
+                    className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${
+                      openFaq === idx ? "rotate-180 text-indigo-600" : ""
+                    }`}
                   />
                 </button>
                 {openFaq === idx && (
-                  <div className="px-4 pb-4 text-xs text-slate-600 leading-relaxed border-t border-slate-100 pt-3">
+                  <div className="border-t border-slate-100 px-4 pb-4 pt-3 text-xs leading-relaxed text-slate-600">
                     {faq.a}
                   </div>
                 )}
@@ -1220,29 +573,33 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* ======================================================================== */}
-      {/* 10. BOTTOM CALL TO ACTION                                               */}
-      {/* ======================================================================== */}
-      <section className="py-14 sm:py-20 relative">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="rounded-3xl bg-gradient-to-br from-indigo-900 via-indigo-950 to-slate-900 border border-indigo-500/30 p-8 sm:p-14 text-center space-y-5 shadow-2xl text-white">
-            <h2 className="text-2xl sm:text-4xl font-black tracking-tight">
-              Bring Complete Clarity to Your Team Today
-            </h2>
-            <p className="text-xs sm:text-sm text-indigo-200 max-w-xl mx-auto leading-relaxed">
-              Experience the smarter, simpler task platform that helps growing teams execute faster with zero friction.
-            </p>
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5 pt-2">
+      {/* 5. LIGHT HIGH-CONTRAST FINAL CTA */}
+      <section className="py-14 sm:py-20">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-col items-start justify-between gap-6 rounded-3xl border border-indigo-200 bg-gradient-to-r from-indigo-50 via-white to-sky-50 p-8 shadow-sm sm:flex-row sm:items-center sm:p-12">
+            <div className="space-y-2 max-w-xl">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-700">
+                <UserCheck className="h-4 w-4" /> Ready in under 60 seconds
+              </span>
+              <h2 className="text-2xl font-black tracking-tight text-slate-950 sm:text-3xl">
+                Launch Your Workspace Today
+              </h2>
+              <p className="text-xs leading-relaxed text-slate-600 sm:text-sm">
+                Create your organization, invite your team, and start tracking tasks, chat, docs,
+                and reports from one unified portal.
+              </p>
+            </div>
+            <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
               <Link
                 href="/signup"
-                className="w-full sm:w-auto px-7 py-3.5 rounded-2xl bg-white hover:bg-slate-100 text-indigo-950 text-xs sm:text-sm font-extrabold shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-7 py-3.5 text-sm font-bold text-white shadow-md shadow-indigo-600/20 transition hover:bg-indigo-700"
               >
-                <span>Create Workspace (₹0 Free)</span>
-                <ArrowRight className="w-4 h-4" />
+                <span>Get Started Free</span>
+                <ArrowRight className="h-4 w-4" />
               </Link>
               <Link
                 href="/login"
-                className="w-full sm:w-auto px-6 py-3.5 rounded-2xl bg-indigo-900/60 hover:bg-indigo-900/90 border border-indigo-400/40 text-white text-xs sm:text-sm font-bold transition-all"
+                className="inline-flex items-center justify-center rounded-2xl border border-slate-300 bg-white px-6 py-3.5 text-sm font-bold text-slate-800 transition hover:bg-slate-50"
               >
                 Sign In
               </Link>
@@ -1251,9 +608,6 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* ======================================================================== */}
-      {/* 11. ENTERPRISE MEGA FOOTER — STANDARDIZED MARKETING FOOTER               */}
-      {/* ======================================================================== */}
       <MarketingFooter />
     </div>
   );

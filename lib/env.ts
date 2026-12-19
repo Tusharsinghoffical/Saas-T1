@@ -6,26 +6,57 @@ const clientEnvSchema = z.object({
     .string()
     .url("NEXT_PUBLIC_APP_URL must be a valid URL")
     .optional()
-    .default("http://localhost:3000"),
-  NEXT_PUBLIC_ENABLE_BILLING: z
-    .string()
-    .optional()
-    .default("false"),
+    .default("https://saas-t1.tasqoneworkos.workers.dev"),
+  NEXT_PUBLIC_ENABLE_BILLING: z.string().optional().default("false"),
   NEXT_PUBLIC_SUPABASE_URL: z
     .string()
     .url("NEXT_PUBLIC_SUPABASE_URL must be a valid URL")
-    .min(1, "NEXT_PUBLIC_SUPABASE_URL is required"),
+    .min(1, "NEXT_PUBLIC_SUPABASE_URL is required")
+    .refine(
+      (val) => {
+        if (process.env.NODE_ENV === "production") {
+          return (
+            !val.includes("your-project-ref") &&
+            !val.includes("dummy") &&
+            !val.includes("placeholder")
+          );
+        }
+        return true;
+      },
+      {
+        message:
+          "NEXT_PUBLIC_SUPABASE_URL cannot contain placeholder values in production",
+      }
+    ),
   NEXT_PUBLIC_SUPABASE_ANON_KEY: z
     .string()
-    .min(1, "NEXT_PUBLIC_SUPABASE_ANON_KEY is required"),
-  NEXT_PUBLIC_POSTHOG_KEY: z
+    .min(1, "NEXT_PUBLIC_SUPABASE_ANON_KEY is required")
+    .refine(
+      (val) => {
+        if (process.env.NODE_ENV === "production") {
+          return (
+            !val.includes("your-supabase-anon-key") &&
+            !val.includes("dummy") &&
+            !val.includes("placeholder")
+          );
+        }
+        return true;
+      },
+      {
+        message:
+          "NEXT_PUBLIC_SUPABASE_ANON_KEY cannot contain placeholder values in production",
+      }
+    ),
+  NEXT_PUBLIC_TURNSTILE_SITE_KEY: z
     .string()
     .optional()
-    .default(""),
+    .default("1x00000000000000000000AA"),
+  NEXT_PUBLIC_POSTHOG_KEY: z.string().optional().default(""),
   NEXT_PUBLIC_POSTHOG_HOST: z
     .string()
     .optional()
     .default("https://app.posthog.com"),
+  NEXT_PUBLIC_SENTRY_DSN: z.string().url("Must be a valid URL").optional(),
 });
 
 // Schema for server-side environment variables (Edge & Node.js runtimes)
@@ -35,45 +66,46 @@ const serverEnvSchema = z.object({
     .default("development"),
   SUPABASE_SERVICE_ROLE_KEY: z
     .string()
-    .min(1, "SUPABASE_SERVICE_ROLE_KEY is required"),
-  GROQ_API_KEY: z
+    .min(1, "SUPABASE_SERVICE_ROLE_KEY is required")
+    .refine(
+      (val) => {
+        if (process.env.NODE_ENV === "production") {
+          return (
+            !val.includes("your-supabase-service-role-key") &&
+            !val.includes("dummy") &&
+            !val.includes("placeholder")
+          );
+        }
+        return true;
+      },
+      {
+        message:
+          "SUPABASE_SERVICE_ROLE_KEY cannot contain placeholder values in production",
+      }
+    ),
+  TURNSTILE_SECRET_KEY: z
     .string()
-    .min(1, "GROQ_API_KEY is required for AI features"),
-  UPSTASH_REDIS_REST_URL: z
+    .optional()
+    .default("1x0000000000000000000000000000000AA"),
+  GROQ_API_KEY: z.string().optional().default(""),
+  UPSTASH_REDIS_REST_URL: z.string().optional(),
+  UPSTASH_REDIS_REST_TOKEN: z.string().optional(),
+  CLOUDFLARE_R2_ACCESS_KEY_ID: z.string().optional(),
+  CLOUDFLARE_R2_SECRET_ACCESS_KEY: z.string().optional(),
+  CLOUDFLARE_R2_BUCKET: z.string().optional(),
+  CLOUDFLARE_R2_ENDPOINT: z.string().optional(),
+  RESEND_API_KEY: z.string().optional().default(""),
+  EMAIL_FROM: z
     .string()
-    .url("UPSTASH_REDIS_REST_URL must be a valid URL")
-    .min(1, "UPSTASH_REDIS_REST_URL is required for rate limiting & cache"),
-  UPSTASH_REDIS_REST_TOKEN: z
-    .string()
-    .min(1, "UPSTASH_REDIS_REST_TOKEN is required"),
-  CLOUDFLARE_R2_ACCESS_KEY_ID: z
-    .string()
-    .min(1, "CLOUDFLARE_R2_ACCESS_KEY_ID is required for attachments"),
-  CLOUDFLARE_R2_SECRET_ACCESS_KEY: z
-    .string()
-    .min(1, "CLOUDFLARE_R2_SECRET_ACCESS_KEY is required"),
-  CLOUDFLARE_R2_BUCKET: z
-    .string()
-    .min(1, "CLOUDFLARE_R2_BUCKET is required"),
-  CLOUDFLARE_R2_ENDPOINT: z
-    .string()
-    .url("CLOUDFLARE_R2_ENDPOINT must be a valid URL")
-    .min(1, "CLOUDFLARE_R2_ENDPOINT is required"),
-  RESEND_API_KEY: z
-    .string()
-    .min(1, "RESEND_API_KEY is required for transactional emails"),
+    .optional()
+    .default("TASQ-ONE <notifications@tasq-one.com>"),
   CRON_SECRET: z
     .string()
     .min(1, "CRON_SECRET is required for scheduled tasks & cron endpoints"),
-  STRIPE_WEBHOOK_SECRET: z
-    .string()
-    .optional(),
-  STRIPE_PRICE_ID_PRO: z
-    .string()
-    .optional(),
-  STRIPE_PRICE_ID_ENTERPRISE: z
-    .string()
-    .optional(),
+  STRIPE_WEBHOOK_SECRET: z.string().optional(),
+  STRIPE_PRICE_ID_PRO: z.string().optional(),
+  STRIPE_PRICE_ID_ENTERPRISE: z.string().optional(),
+  SENTRY_DSN: z.string().url("Must be a valid URL").optional(),
 });
 
 // Combined schema
@@ -109,8 +141,11 @@ export function validateEnv(): Env {
       NEXT_PUBLIC_ENABLE_BILLING: process.env.NEXT_PUBLIC_ENABLE_BILLING,
       NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
       NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+      NEXT_PUBLIC_TURNSTILE_SITE_KEY:
+        process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY,
       NEXT_PUBLIC_POSTHOG_KEY: process.env.NEXT_PUBLIC_POSTHOG_KEY,
       NEXT_PUBLIC_POSTHOG_HOST: process.env.NEXT_PUBLIC_POSTHOG_HOST,
+      NEXT_PUBLIC_SENTRY_DSN: process.env.NEXT_PUBLIC_SENTRY_DSN,
     });
 
     if (!clientResult.success) {
@@ -129,21 +164,27 @@ export function validateEnv(): Env {
     NEXT_PUBLIC_ENABLE_BILLING: process.env.NEXT_PUBLIC_ENABLE_BILLING,
     NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
     NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+    NEXT_PUBLIC_TURNSTILE_SITE_KEY: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY,
     NEXT_PUBLIC_POSTHOG_KEY: process.env.NEXT_PUBLIC_POSTHOG_KEY,
     NEXT_PUBLIC_POSTHOG_HOST: process.env.NEXT_PUBLIC_POSTHOG_HOST,
     SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
+    TURNSTILE_SECRET_KEY: process.env.TURNSTILE_SECRET_KEY,
     GROQ_API_KEY: process.env.GROQ_API_KEY,
     UPSTASH_REDIS_REST_URL: process.env.UPSTASH_REDIS_REST_URL,
     UPSTASH_REDIS_REST_TOKEN: process.env.UPSTASH_REDIS_REST_TOKEN,
     CLOUDFLARE_R2_ACCESS_KEY_ID: process.env.CLOUDFLARE_R2_ACCESS_KEY_ID,
-    CLOUDFLARE_R2_SECRET_ACCESS_KEY: process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY,
+    CLOUDFLARE_R2_SECRET_ACCESS_KEY:
+      process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY,
     CLOUDFLARE_R2_BUCKET: process.env.CLOUDFLARE_R2_BUCKET,
     CLOUDFLARE_R2_ENDPOINT: process.env.CLOUDFLARE_R2_ENDPOINT,
     RESEND_API_KEY: process.env.RESEND_API_KEY,
+    EMAIL_FROM: process.env.EMAIL_FROM,
     CRON_SECRET: process.env.CRON_SECRET,
     STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET,
     STRIPE_PRICE_ID_PRO: process.env.STRIPE_PRICE_ID_PRO,
     STRIPE_PRICE_ID_ENTERPRISE: process.env.STRIPE_PRICE_ID_ENTERPRISE,
+    NEXT_PUBLIC_SENTRY_DSN: process.env.NEXT_PUBLIC_SENTRY_DSN,
+    SENTRY_DSN: process.env.SENTRY_DSN,
   });
 
   if (!serverResult.success) {
