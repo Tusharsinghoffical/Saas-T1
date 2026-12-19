@@ -3,6 +3,7 @@ import {
   createAdminClient,
 } from "@/infrastructure/supabase/supabaseServer";
 import { SignupCredentials, LoginCredentials } from "../entities/AuthSession";
+import { RateLimitError, ValidationError } from "@/shared/errors/domainErrors";
 
 export interface IAuthRepository {
   signupAdmin(
@@ -151,7 +152,7 @@ export class SupabaseAuthRepository implements IAuthRepository {
               }
 
               if (!userId) {
-                throw new Error(
+                throw new ValidationError(
                   "An account with this email address already exists. Please log in instead."
                 );
               }
@@ -193,15 +194,25 @@ export class SupabaseAuthRepository implements IAuthRepository {
             );
           }
           if (
+            errMsg.includes("rate limit") ||
+            errMsg.includes("rate_limit") ||
+            errMsg.includes("429")
+          ) {
+            throw new RateLimitError(
+              "Email signup rate limit exceeded. Please wait before trying again.",
+              60
+            );
+          }
+          if (
             errMsg.includes("already registered") ||
             errMsg.includes("already exists") ||
             errMsg.includes("duplicate")
           ) {
-            throw new Error(
+            throw new ValidationError(
               "An account with this email address already exists. Please log in instead."
             );
           }
-          throw new Error(
+          throw new ValidationError(
             authError.message || "Failed to create authentication user."
           );
         }

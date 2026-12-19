@@ -69,18 +69,27 @@ export async function completeOnboarding(
  * Server Action for signing in with Email and Password.
  */
 export async function loginWithPassword(
-  rawInput: LoginInput
+  rawInput: LoginInput,
+  nextToken?: string
 ): Promise<ActionResult<{ redirectUrl: string }>> {
   try {
-    const data = await authController.loginWithPassword(rawInput);
+    const data = await authController.loginWithPassword(rawInput, nextToken);
     return {
       success: true,
       data,
     };
   } catch (err: any) {
+    const message = err?.message || "An unexpected error occurred during login.";
+    const retryAfterSeconds =
+      typeof err?.retryAfterSeconds === "number"
+        ? err.retryAfterSeconds
+        : message.toLowerCase().includes("rate limit")
+          ? 60
+          : undefined;
     return {
       success: false,
-      error: err?.message || "An unexpected error occurred during login.",
+      error: message,
+      retryAfterSeconds,
     };
   }
 }
@@ -98,9 +107,17 @@ export async function loginWithMagicLink(
       data,
     };
   } catch (err: any) {
+    const message = err?.message || "An unexpected error occurred sending magic link.";
+    const retryAfterSeconds =
+      typeof err?.retryAfterSeconds === "number"
+        ? err.retryAfterSeconds
+        : message.toLowerCase().includes("rate limit")
+          ? 60
+          : undefined;
     return {
       success: false,
-      error: err?.message || "An unexpected error occurred sending magic link.",
+      error: message,
+      retryAfterSeconds,
     };
   }
 }

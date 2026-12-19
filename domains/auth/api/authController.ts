@@ -16,6 +16,7 @@ import { authRepository } from "../repository/authRepository";
 import { ValidationError, RateLimitError } from "@/shared/errors/domainErrors";
 import { checkRateLimit } from "@/infrastructure/redis/redisClient";
 import { verifyTurnstileToken } from "@/lib/security/turnstile";
+import { decryptRedirectTarget } from "@/lib/security/urlCrypto";
 import { headers as nextHeaders } from "next/headers";
 
 // ── Rate limit configuration ──────────────────────────────────────────────
@@ -33,13 +34,22 @@ async function getClientIp(): Promise<string> {
   try {
     const headerList = await nextHeaders();
     return (
+      headerList.get("cf-connecting-ip")?.trim() ||
+      headerList.get("x-real-ip")?.trim() ||
       headerList.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-      headerList.get("x-real-ip") ||
       "unknown"
     );
   } catch {
     return "unknown";
   }
+}
+
+function isRoleAllowedForPath(role: string, path: string): boolean {
+  if (path.startsWith("/admin")) return role === "admin";
+  if (path.startsWith("/manager")) return role === "manager";
+  if (path.startsWith("/employee")) return role === "employee";
+  if (path.startsWith("/guest")) return role === "guest";
+  return true;
 }
 
 export class AuthController {
@@ -75,7 +85,7 @@ export class AuthController {
     return await signupOrgUseCase(validated.data);
   }
 
-  async loginWithPassword(rawInput: LoginInput) {
+  async loginWithPassword(rawInput: LoginInput, nextToken?: string) {
     const validated = loginSchema.safeParse(rawInput);
     if (!validated.success) {
       throw new ValidationError(
@@ -101,7 +111,14 @@ export class AuthController {
       );
     }
 
-    return await loginWithPasswordUseCase(validated.data);
+    const result = await loginWithPasswordUseCase(validated.data);
+    if (nextToken) {
+      const decryptedNext = await decryptRedirectTarget(nextToken);
+      if (decryptedNext && isRoleAllowedForPath(result.role, decryptedNext)) {
+        return { ...result, redirectUrl: decryptedNext };
+      }
+    }
+    return result;
   }
 
   async loginWithMagicLink(rawInput: MagicLinkInput, appUrl?: string) {

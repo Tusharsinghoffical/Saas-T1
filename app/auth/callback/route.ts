@@ -1,10 +1,15 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/infrastructure/supabase/supabaseServer";
+import {
+  decryptRedirectTarget,
+  sanitizeInternalPath,
+} from "@/lib/security/urlCrypto";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const code = searchParams.get("code");
-  const next = searchParams.get("next") || "/admin/dashboard";
+  const nextToken = searchParams.get("next_token");
+  const rawNext = searchParams.get("next");
 
   const requestOrigin = new URL(request.url).origin;
   const defaultAppUrl =
@@ -58,27 +63,28 @@ export async function GET(request: Request) {
         return NextResponse.redirect(`${safeOrigin}/accept-invite`);
       }
 
-      let targetPath = next;
-      // Prevent open redirect: path must start with exactly one '/' (not '//' or '\') and must be relative
-      if (
-        !targetPath ||
-        !targetPath.startsWith("/") ||
-        targetPath.startsWith("//") ||
-        targetPath.startsWith("\\") ||
-        targetPath.includes("://") ||
-        /^\/[\\\/]/.test(targetPath)
-      ) {
-        targetPath = "/employee/dashboard";
-      }
+      const decryptedNext = await decryptRedirectTarget(nextToken);
+      let targetPath =
+        decryptedNext ||
+        sanitizeInternalPath(rawNext, "/admin/dashboard");
+
+      const roleDefault =
+        role === "admin"
+          ? "/admin/dashboard"
+          : role === "manager"
+            ? "/manager/dashboard"
+            : role === "guest"
+              ? "/guest/dashboard"
+              : "/employee/dashboard";
 
       if (targetPath === "/admin/dashboard") {
-        if (role === "admin") targetPath = "/admin/dashboard";
-        else if (role === "manager") targetPath = "/manager/dashboard";
-        else if (role === "guest") targetPath = "/guest/dashboard";
-        // Principle of least privilege: unknown/null role → employee (middleware handles re-routing)
-        else targetPath = "/employee/dashboard";
+        targetPath = roleDefault;
       } else if (role === "guest" && !targetPath.startsWith("/guest")) {
         targetPath = "/guest/dashboard";
+      } else if (role === "employee" && (targetPath.startsWith("/admin") || targetPath.startsWith("/manager") || targetPath.startsWith("/guest"))) {
+        targetPath = "/employee/dashboard";
+      } else if (role === "manager" && (targetPath.startsWith("/admin") || targetPath.startsWith("/employee") || targetPath.startsWith("/guest"))) {
+        targetPath = "/manager/dashboard";
       }
 
       return NextResponse.redirect(`${safeOrigin}${targetPath}`);

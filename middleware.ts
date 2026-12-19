@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { encryptRedirectTarget } from "@/lib/security/urlCrypto";
 
 export type UserRole = "admin" | "manager" | "employee" | "guest";
 
@@ -238,7 +239,7 @@ export async function middleware(request: NextRequest) {
     if (cached && cached.expiresAt > Date.now()) {
       if (!cached.emailVerified) {
         const verifyUrl = new URL("/auth/verify-email", request.url);
-        verifyUrl.searchParams.set("email", encodeURIComponent(cached.email));
+        verifyUrl.searchParams.set("email", cached.email);
         return NextResponse.redirect(verifyUrl);
       }
       const redirectPath = evaluateRoleAccess(cached.role, pathname);
@@ -288,7 +289,8 @@ export async function middleware(request: NextRequest) {
   // 1. Unauthenticated users cannot access protected workspace routes
   if (isProtectedRoute && !user) {
     const loginUrl = new URL("/login", request.url);
-    loginUrl.searchParams.set("next", pathname);
+    const nextToken = await encryptRedirectTarget(pathname);
+    loginUrl.searchParams.set("next_token", nextToken);
     return redirectWithCookies(loginUrl);
   }
 
@@ -297,7 +299,7 @@ export async function middleware(request: NextRequest) {
     const isEmailVerified = Boolean(user.email_confirmed_at);
     if (isProtectedRoute && !isEmailVerified) {
       const verifyUrl = new URL("/auth/verify-email", request.url);
-      verifyUrl.searchParams.set("email", encodeURIComponent(user.email || ""));
+      verifyUrl.searchParams.set("email", user.email || "");
       return redirectWithCookies(verifyUrl);
     }
 

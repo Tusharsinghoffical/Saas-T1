@@ -6,6 +6,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { loginWithPassword, loginWithMagicLink } from "@/app/(auth)/actions";
+import { sanitizeInternalPath } from "@/lib/security/urlCrypto";
 import {
   loginSchema,
   magicLinkSchema,
@@ -146,10 +147,18 @@ export default function LoginPage() {
 
     setIsLoading(true);
     try {
-      const response = await loginWithPassword(sanitizedData);
+      const nextToken =
+        typeof window !== "undefined"
+          ? new URLSearchParams(window.location.search).get("next_token") || undefined
+          : undefined;
+      const response = await loginWithPassword(sanitizedData, nextToken);
       if (!response.success) {
         setServerError(response.error || "Invalid email or password.");
-        recordFailedAttempt();
+        if (typeof response.retryAfterSeconds === "number" && response.retryAfterSeconds > 0) {
+          setLockoutRemaining(response.retryAfterSeconds);
+        } else {
+          recordFailedAttempt();
+        }
         setIsLoading(false);
         return;
       }
@@ -160,7 +169,9 @@ export default function LoginPage() {
         sessionStorage.removeItem("tasq_login_lockout_until");
       } catch {}
 
-      router.push(response.data?.redirectUrl || "/admin/dashboard");
+      router.push(
+        sanitizeInternalPath(response.data?.redirectUrl, "/admin/dashboard")
+      );
     } catch (err: any) {
       if (
         err?.message?.includes("Server Action") ||
@@ -201,9 +212,13 @@ export default function LoginPage() {
       setIsLoading(false);
       if (!response.success) {
         setServerError(response.error || "Failed to send magic link.");
+        if (typeof response.retryAfterSeconds === "number" && response.retryAfterSeconds > 0) {
+          setLockoutRemaining(response.retryAfterSeconds);
+        }
         return;
       }
 
+      setLockoutRemaining(60);
       setMagicLinkSuccess(
         `Magic link sent to ${sanitizedEmail}! Check your inbox to sign in.`
       );
