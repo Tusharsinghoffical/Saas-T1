@@ -298,6 +298,7 @@ export default function SignupPage() {
               id="signup-orgName"
               type="text"
               name="orgName"
+              suppressHydrationWarning
               disabled={isLoading}
               value={formData.orgName}
               onChange={handleChange}
@@ -394,6 +395,7 @@ export default function SignupPage() {
               id="signup-fullName"
               type="text"
               name="fullName"
+              suppressHydrationWarning
               disabled={isLoading}
               value={formData.fullName}
               onChange={handleChange}
@@ -428,6 +430,7 @@ export default function SignupPage() {
               id="signup-email"
               type="email"
               name="email"
+              suppressHydrationWarning
               disabled={isLoading}
               value={formData.email}
               onChange={handleChange}
@@ -462,6 +465,7 @@ export default function SignupPage() {
               id="signup-password"
               type={showPassword ? "text" : "password"}
               name="password"
+              suppressHydrationWarning
               disabled={isLoading}
               value={formData.password}
               onChange={handleChange}

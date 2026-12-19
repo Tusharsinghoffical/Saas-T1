@@ -360,6 +360,7 @@ export default function LoginPage() {
                 id="login-email"
                 name="email"
                 type="text"
+                suppressHydrationWarning
                 autoCapitalize="none"
                 autoCorrect="off"
                 spellCheck="false"
@@ -410,6 +411,7 @@ export default function LoginPage() {
                 id="login-password"
                 name="password"
                 type={showPassword ? "text" : "password"}
+                suppressHydrationWarning
                 disabled={lockoutRemaining > 0 || isLoading}
                 value={formData.password}
                 onChange={(e) => {
@@ -532,6 +534,7 @@ export default function LoginPage() {
                     id="magic-email"
                     name="magicEmail"
                     type="email"
+                    suppressHydrationWarning
                     disabled={isLoading}
                     value={magicLinkEmail}
                     onChange={(e) => {

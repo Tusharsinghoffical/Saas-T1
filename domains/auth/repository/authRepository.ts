@@ -513,7 +513,7 @@ export class SupabaseAuthRepository implements IAuthRepository {
         msg.includes("ENOTFOUND")
       ) {
         throw new Error(
-          "Database connection error: Could not reach Supabase. Please verify your Supabase project status on Render."
+          "Database connection error: Could not reach Supabase. Please check your internet connection or Supabase project status."
         );
       }
       throw err;
