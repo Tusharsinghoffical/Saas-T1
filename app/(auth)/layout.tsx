@@ -1,12 +1,6 @@
+import Link from "next/link";
 import { Logo } from "@/components/ui/Logo";
-import {
-  ShieldCheck,
-  Lock,
-  Sparkles,
-  CheckCircle2,
-  Layers,
-  Zap,
-} from "lucide-react";
+import { ShieldCheck, Lock, Sparkles, ArrowLeft } from "lucide-react";
 
 export default function AuthLayout({
   children,
@@ -14,97 +8,62 @@ export default function AuthLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="relative flex min-h-screen flex-col bg-gradient-to-br from-slate-50 via-white to-indigo-50/40 text-slate-900 dark:from-slate-950 dark:via-slate-950 dark:to-indigo-950/30 dark:text-white lg:grid lg:grid-cols-12">
-      {/* Left Brand & Security Panel (Desktop) */}
-      <aside className="relative hidden overflow-hidden bg-slate-950 px-10 py-12 text-white lg:col-span-5 lg:flex lg:flex-col lg:justify-between xl:px-14">
-        <div
-          className="pointer-events-none absolute -left-24 -top-24 h-96 w-96 rounded-full bg-indigo-600/20 blur-3xl"
-          aria-hidden="true"
-        />
-        <div
-          className="pointer-events-none absolute -bottom-24 -right-24 h-96 w-96 rounded-full bg-primary/20 blur-3xl"
-          aria-hidden="true"
-        />
+    <div className="relative flex min-h-screen flex-col justify-between overflow-x-hidden bg-[#F8FAFC] text-slate-900 dark:bg-slate-950 dark:text-white">
+      {/* Subtle architectural dot-grid & soft ambient aura */}
+      <div
+        className="pointer-events-none fixed inset-0 opacity-[0.45] dark:opacity-[0.15]"
+        style={{
+          backgroundImage:
+            "radial-gradient(#cbd5e1 1px, transparent 1px)",
+          backgroundSize: "24px 24px",
+        }}
+        aria-hidden="true"
+      />
+      <div
+        className="pointer-events-none fixed -top-32 left-1/2 h-[420px] w-[780px] -translate-x-1/2 rounded-full bg-gradient-to-r from-indigo-200/50 via-sky-200/40 to-violet-200/50 blur-3xl dark:from-indigo-900/30 dark:via-primary/20 dark:to-sky-900/20"
+        aria-hidden="true"
+      />
 
-        <div className="relative z-10">
-          <div className="inline-flex items-center rounded-2xl bg-white px-4 py-2.5 shadow-lg shadow-black/25">
-            <Logo size="lg" href="/" priority />
-          </div>
-          <div className="mt-8 inline-flex items-center gap-2 rounded-full border border-indigo-400/25 bg-indigo-500/10 px-3.5 py-1 text-xs font-semibold text-indigo-300">
-            <ShieldCheck className="h-3.5 w-3.5" />
-            <span>Enterprise Multi-Tenant Work OS</span>
-          </div>
-          <h1 className="mt-5 text-3xl font-black leading-tight tracking-tight text-white xl:text-4xl">
-            One isolated workspace for tasks, chat, docs &amp; AI execution.
-          </h1>
-          <p className="mt-4 max-w-md text-sm leading-relaxed text-slate-400">
-            Engineered with PostgreSQL Row-Level Security, AES-256-GCM encrypted
-            redirect tokens, and role-confined portals for Admins, Managers, and
-            Teams.
-          </p>
+      {/* Clean Top Bar */}
+      <header className="relative z-10 mx-auto flex w-full max-w-6xl items-center justify-between px-5 py-5 sm:px-8">
+        <Logo size="md" href="/" priority />
+        <Link
+          href="/"
+          className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white/90 px-3.5 py-1.5 text-xs font-semibold text-slate-600 shadow-xs backdrop-blur transition hover:border-slate-300 hover:text-slate-900 dark:border-slate-800 dark:bg-slate-900/90 dark:text-slate-300 dark:hover:text-white"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          <span>Back to Home</span>
+        </Link>
+      </header>
 
-          <ul className="mt-8 space-y-3.5 text-xs font-medium text-slate-300">
-            <li className="flex items-center gap-3">
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-400">
-                <CheckCircle2 className="h-4 w-4" />
-              </span>
-              <span>Strict per-organization database isolation (RLS)</span>
-            </li>
-            <li className="flex items-center gap-3">
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-500/15 text-indigo-400">
-                <Layers className="h-4 w-4" />
-              </span>
-              <span>Projects, Kanban, Team Chat, Wiki Docs &amp; Service Desk</span>
-            </li>
-            <li className="flex items-center gap-3">
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-500/15 text-amber-400">
-                <Zap className="h-4 w-4" />
-              </span>
-              <span>Sub-second AI Copilot &amp; automated rate-limit protection</span>
-            </li>
-          </ul>
+      {/* Centered Elevated Auth Card */}
+      <main className="relative z-10 mx-auto my-auto w-full max-w-[500px] px-4 py-4 sm:px-6">
+        <div className="overflow-hidden rounded-3xl border border-slate-200/90 bg-white/95 shadow-[0_20px_60px_-15px_rgba(15,23,42,0.10)] backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95 dark:shadow-black/60">
+          <div className="h-1.5 w-full bg-gradient-to-r from-indigo-600 via-primary to-sky-500" />
+          <div className="px-6 py-7 sm:px-9 sm:py-9">{children}</div>
         </div>
+      </main>
 
-        <div className="relative z-10 border-t border-slate-800/80 pt-6 text-xs text-slate-400">
-          © {new Date().getFullYear()} TASQ-ONE Work OS · Zero-Trust Tenant Architecture
+      {/* Minimal Trust Footer */}
+      <footer className="relative z-10 mx-auto w-full max-w-lg px-4 pb-6 pt-4 text-center">
+        <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+          <span className="inline-flex items-center gap-1.5">
+            <Lock className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+            256-Bit TLS
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <ShieldCheck className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+            Multi-Tenant RLS
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <Sparkles className="h-3.5 w-3.5 text-amber-500" />
+            Zero-Cost Pilot
+          </span>
         </div>
-      </aside>
-
-      {/* Right Auth Form Column */}
-      <div className="relative flex flex-1 flex-col justify-between px-4 py-6 sm:px-8 sm:py-10 lg:col-span-7 lg:px-12">
-        {/* Mobile Header / Logo */}
-        <div className="relative z-10 mb-4 flex justify-center lg:hidden">
-          <Logo size="md" href="/" priority />
-        </div>
-
-        {/* Main Auth Card */}
-        <div className="relative z-10 my-auto mx-auto w-full max-w-lg">
-          <div className="rounded-3xl border border-slate-200/90 bg-white/95 px-6 py-7 shadow-2xl shadow-slate-900/5 backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900/95 dark:shadow-black/50 sm:px-10 sm:py-9">
-            {children}
-          </div>
-        </div>
-
-        {/* Trust & Security Badges Footer */}
-        <div className="relative z-10 mx-auto w-full max-w-lg pt-6 text-center">
-          <div className="flex flex-wrap items-center justify-center gap-4 text-[11px] font-semibold text-slate-500 dark:text-slate-400 sm:gap-6">
-            <div className="flex items-center gap-1.5">
-              <Lock className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-              <span>256-Bit TLS Security</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <ShieldCheck className="h-3.5 w-3.5 text-primary" />
-              <span>Multi-Tenant RLS Isolated</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <Sparkles className="h-3.5 w-3.5 text-amber-500" />
-              <span>Zero-Cost Pilot Mode</span>
-            </div>
-          </div>
-          <div className="mt-2.5 text-[11px] text-slate-400 dark:text-slate-500 lg:hidden">
-            © {new Date().getFullYear()} TASQ-ONE Work OS. All rights reserved.
-          </div>
-        </div>
-      </div>
+        <p className="mt-2 text-[11px] text-slate-400 dark:text-slate-500">
+          © {new Date().getFullYear()} TASQ-ONE Work OS
+        </p>
+      </footer>
     </div>
   );
 }
