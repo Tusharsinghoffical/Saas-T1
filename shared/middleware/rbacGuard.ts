@@ -197,28 +197,6 @@ export async function requireAuth(): Promise<RequestContext> {
     );
   }
 
-  if (!orgId && role !== "guest") {
-    // If role is verified (non-guest) but org_id is unassigned, link to primary organization
-    try {
-      const adminClient = createServerDbClient();
-      const { data: primaryOrg } = await (
-        adminClient.from("organizations") as any
-      )
-        .select("id")
-        .limit(1)
-        .maybeSingle();
-
-      if (primaryOrg?.id) {
-        orgId = primaryOrg.id;
-        await (adminClient.from("profiles") as any)
-          .update({ org_id: orgId })
-          .eq("id", user.id);
-      }
-    } catch (healErr) {
-      console.warn("[requireAuth] Org link warning:", healErr);
-    }
-  }
-
   if (!orgId) {
     throw new ForbiddenError(
       "Forbidden: Organization membership could not be verified. Please contact your administrator."

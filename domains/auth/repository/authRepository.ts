@@ -73,6 +73,7 @@ export class SupabaseAuthRepository implements IAuthRepository {
               },
               user_metadata: {
                 full_name: credentials.fullName,
+                org_name: credentials.orgName,
                 role: "admin",
               },
             });
@@ -135,6 +136,7 @@ export class SupabaseAuthRepository implements IAuthRepository {
                         },
                         user_metadata: {
                           full_name: credentials.fullName,
+                          org_name: credentials.orgName,
                           role: "admin",
                         },
                       });
@@ -177,6 +179,7 @@ export class SupabaseAuthRepository implements IAuthRepository {
             options: {
               data: {
                 full_name: credentials.fullName,
+                org_name: credentials.orgName,
                 role: "admin",
               },
             },
@@ -235,87 +238,120 @@ export class SupabaseAuthRepository implements IAuthRepository {
         );
       }
 
-      // Initialize organization workspace
+      // Initialize organization workspace (always create/use a dedicated org for THIS user)
       const executorClient = adminClient || supabase;
-      let orgId: string = userId;
+      let orgId: string | null = null;
 
-      // Attempt 1: Direct Table Insert with correct FK order
+      // Check if handle_new_user() trigger already created a dedicated organization for this user
       try {
-        const orgPayload: Record<string, any> = {
-          name: credentials.orgName,
-          timezone: credentials.timezone || "Asia/Kolkata",
-        };
-        if (credentials.companySize) orgPayload.size = credentials.companySize;
-        if (credentials.services) orgPayload.services = credentials.services;
-
-        let { data: orgData, error: orgErr } = await (executorClient as any)
+        const { data: existingOrg } = await (executorClient as any)
           .from("organizations")
-          .insert(orgPayload)
           .select("id")
+          .eq("created_by", userId)
           .maybeSingle();
-
-        // If error occurred due to missing size/services column in older DB schema, retry without them
-        if (orgErr && (orgErr.message?.includes("column") || orgErr.code === "42703")) {
-          const fallback = await (executorClient as any)
-            .from("organizations")
-            .insert({
-              name: credentials.orgName,
-              timezone: credentials.timezone || "Asia/Kolkata",
-            })
-            .select("id")
-            .maybeSingle();
-          orgData = fallback.data;
-        }
-
-        if (orgData?.id) {
-          orgId = orgData.id;
-        }
-
-        await (executorClient as any)
-          .from("profiles")
-          .upsert({
-            id: userId,
-            org_id: orgId,
-            full_name: credentials.fullName,
-            role: "admin",
-          })
-          .select("id")
-          .maybeSingle();
-
-        // Update created_by foreign key now that profile exists
-        try {
+        if (existingOrg?.id) {
+          orgId = existingOrg.id;
+          // Update org name, size, and services to match the registration form
+          const updatePayload: Record<string, any> = {
+            name: credentials.orgName,
+            timezone: credentials.timezone || "Asia/Kolkata",
+          };
+          if (credentials.companySize) updatePayload.size = credentials.companySize;
+          if (credentials.services) updatePayload.services = credentials.services;
           await (executorClient as any)
             .from("organizations")
-            .update({ created_by: userId })
+            .update(updatePayload)
             .eq("id", orgId);
-        } catch {
-          // Ignore
         }
-      } catch (insertErr) {
-        console.error(
-          "Direct insert failed, attempting RPC fallback:",
-          insertErr
-        );
-        // Fallback: Try RPC if available
+      } catch {
+        // Proceed to explicit creation below
+      }
+
+      // Attempt 1: Explicit Table Insert if trigger did not create the org
+      if (!orgId) {
         try {
-          const { data: rpcData } = await (executorClient as any).rpc(
-            "signup_organization_admin",
-            {
-              p_org_name: credentials.orgName,
-              p_user_id: userId,
-              p_full_name: credentials.fullName,
-              p_timezone: credentials.timezone || "Asia/Kolkata",
-            }
-          );
-          if (rpcData) {
-            orgId =
-              (rpcData as any)?.org_id ||
-              (Array.isArray(rpcData) && rpcData[0]?.org_id) ||
-              userId;
+          const orgPayload: Record<string, any> = {
+            name: credentials.orgName,
+            timezone: credentials.timezone || "Asia/Kolkata",
+          };
+          if (credentials.companySize) orgPayload.size = credentials.companySize;
+          if (credentials.services) orgPayload.services = credentials.services;
+
+          let { data: orgData, error: orgErr } = await (executorClient as any)
+            .from("organizations")
+            .insert(orgPayload)
+            .select("id")
+            .maybeSingle();
+
+          // If error occurred due to missing size/services column in older DB schema, retry without them
+          if (orgErr && (orgErr.message?.includes("column") || orgErr.code === "42703")) {
+            const fallback = await (executorClient as any)
+              .from("organizations")
+              .insert({
+                name: credentials.orgName,
+                timezone: credentials.timezone || "Asia/Kolkata",
+              })
+              .select("id")
+              .maybeSingle();
+            orgData = fallback.data;
           }
-        } catch {
-          // Safe fallback
+
+          if (orgData?.id) {
+            orgId = orgData.id;
+          }
+        } catch (insertErr) {
+          console.error(
+            "Direct insert failed, attempting RPC fallback:",
+            insertErr
+          );
+          // Fallback: Try RPC if available
+          try {
+            const { data: rpcData } = await (executorClient as any).rpc(
+              "signup_organization_admin",
+              {
+                p_org_name: credentials.orgName,
+                p_user_id: userId,
+                p_full_name: credentials.fullName,
+                p_timezone: credentials.timezone || "Asia/Kolkata",
+              }
+            );
+            if (rpcData) {
+              orgId =
+                (rpcData as any)?.org_id ||
+                (Array.isArray(rpcData) && rpcData[0]?.org_id) ||
+                null;
+            }
+          } catch {
+            // Handled below
+          }
         }
+      }
+
+      if (!orgId) {
+        throw new ValidationError(
+          "Failed to initialize isolated organization workspace. Please try again."
+        );
+      }
+
+      await (executorClient as any)
+        .from("profiles")
+        .upsert({
+          id: userId,
+          org_id: orgId,
+          full_name: credentials.fullName,
+          role: "admin",
+        })
+        .select("id")
+        .maybeSingle();
+
+      // Update created_by foreign key now that profile exists
+      try {
+        await (executorClient as any)
+          .from("organizations")
+          .update({ created_by: userId })
+          .eq("id", orgId);
+      } catch {
+        // Ignore
       }
 
       // Update auth user app_metadata if adminClient is available

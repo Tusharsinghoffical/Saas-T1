@@ -1135,13 +1135,13 @@ declare
   v_raw_org text;
 begin
   v_org_name := coalesce(
-    new.raw_user_meta_data->>'org_name',
-    new.raw_app_meta_data->>'org_name',
-    'Revonza Studio'
+    nullif(trim(new.raw_user_meta_data->>'org_name'), ''),
+    nullif(trim(new.raw_app_meta_data->>'org_name'), ''),
+    split_part(new.email, '@', 1) || ' Workspace'
   );
   v_full_name := coalesce(
-    new.raw_user_meta_data->>'full_name',
-    new.raw_app_meta_data->>'full_name',
+    nullif(trim(new.raw_user_meta_data->>'full_name'), ''),
+    nullif(trim(new.raw_app_meta_data->>'full_name'), ''),
     split_part(new.email, '@', 1)
   );
   v_role := coalesce(
@@ -1149,7 +1149,7 @@ begin
     new.raw_user_meta_data->>'role',
     'admin'
   );
-  if v_role not in ('admin', 'manager', 'employee') then
+  if v_role not in ('admin', 'manager', 'employee', 'guest') then
     v_role := 'employee';
   end if;
 
@@ -1160,15 +1160,14 @@ begin
     end if;
   end if;
 
+  -- STRICT MULTI-TENANT ISOLATION: Never attach a new user to another tenant via LIMIT 1.
+  -- If no valid org_id was explicitly supplied, always create a dedicated organization for this user.
   if v_org_id is null then
     select id into v_org_id from public.organizations where created_by = new.id limit 1;
     if v_org_id is null then
-      select id into v_org_id from public.organizations limit 1;
-      if v_org_id is null then
-        insert into public.organizations (name, timezone)
-        values (v_org_name, 'Asia/Kolkata')
-        returning id into v_org_id;
-      end if;
+      insert into public.organizations (name, timezone, created_by)
+      values (v_org_name, 'Asia/Kolkata', new.id)
+      returning id into v_org_id;
     end if;
   end if;
 
@@ -1178,10 +1177,6 @@ begin
     org_id = coalesce(public.profiles.org_id, excluded.org_id),
     full_name = coalesce(public.profiles.full_name, excluded.full_name),
     role = coalesce(public.profiles.role, excluded.role);
-
-  update public.organizations 
-  set created_by = new.id 
-  where id = v_org_id and created_by is null;
 
   return new;
 exception
