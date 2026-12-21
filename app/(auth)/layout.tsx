@@ -27,8 +27,10 @@ export default function AuthLayout({
         />
 
         <div className="relative z-10">
-          <Logo size="lg" href="/" priority />
-          <div className="mt-10 inline-flex items-center gap-2 rounded-full border border-indigo-400/25 bg-indigo-500/10 px-3.5 py-1 text-xs font-semibold text-indigo-300">
+          <div className="inline-flex items-center rounded-2xl bg-white px-4 py-2.5 shadow-lg shadow-black/25">
+            <Logo size="lg" href="/" priority />
+          </div>
+          <div className="mt-8 inline-flex items-center gap-2 rounded-full border border-indigo-400/25 bg-indigo-500/10 px-3.5 py-1 text-xs font-semibold text-indigo-300">
             <ShieldCheck className="h-3.5 w-3.5" />
             <span>Enterprise Multi-Tenant Work OS</span>
           </div>
