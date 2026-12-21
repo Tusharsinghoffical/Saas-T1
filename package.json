@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint . --ext .ts,.tsx",
     "test": "vitest run",
+    "security:audit": "node scripts/security-audit.mjs",
     "format": "prettier --write ."
   },
   "dependencies": {
