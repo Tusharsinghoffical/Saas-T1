@@ -9,6 +9,7 @@ import {
 import { authController } from "@/domains/auth/api/authController";
 import { userController } from "@/domains/users/api/userController";
 import { InviteUserInput } from "@/domains/users/usecases/inviteUser";
+import { decryptStringToken } from "@/lib/security/urlCrypto";
 
 export interface ActionResult<T = unknown> {
   success: boolean;
@@ -199,4 +200,10 @@ export async function logoutAction(): Promise<ActionResult<{ redirectUrl: string
       error: err?.message || "Failed to log out.",
     };
   }
+}
+
+export async function decryptEmailTokenAction(
+  token: string
+): Promise<string | null> {
+  return await decryptStringToken(token);
 }

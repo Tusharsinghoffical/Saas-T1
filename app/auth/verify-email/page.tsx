@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useState, Suspense } from "react";
+import React, { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { createClient } from "@/infrastructure/supabase/supabaseClient";
+import { decryptEmailTokenAction } from "@/app/(auth)/actions";
 import {
   Mail,
   CheckCircle2,
@@ -15,7 +16,19 @@ import {
 function VerifyEmailContent() {
   const searchParams = useSearchParams();
   const rawEmail = searchParams.get("email");
-  const email = rawEmail ? decodeURIComponent(rawEmail) : "";
+  const encryptedToken = searchParams.get("et");
+  const [email, setEmail] = useState<string>(
+    rawEmail ? decodeURIComponent(rawEmail) : ""
+  );
+
+  useEffect(() => {
+    if (!encryptedToken) return;
+    decryptEmailTokenAction(encryptedToken)
+      .then((val) => {
+        if (val) setEmail(val);
+      })
+      .catch(() => {});
+  }, [encryptedToken]);
 
   const [isResending, setIsResending] = useState(false);
   const [resendStatus, setResendStatus] = useState<

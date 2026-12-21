@@ -137,3 +137,56 @@ export async function decryptRedirectTarget(
     return null;
   }
 }
+
+export async function encryptStringToken(
+  value: string,
+  ttlSeconds: number = 1800
+): Promise<string> {
+  const key = await getAesGcmKey();
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const payload = JSON.stringify({
+    v: value,
+    e: Date.now() + ttlSeconds * 1000,
+  });
+  const ciphertext = new Uint8Array(
+    await crypto.subtle.encrypt(
+      { name: "AES-GCM", iv },
+      key,
+      new TextEncoder().encode(payload)
+    )
+  );
+  const combined = new Uint8Array(iv.length + ciphertext.length);
+  combined.set(iv, 0);
+  combined.set(ciphertext, iv.length);
+  return toBase64Url(combined);
+}
+
+export async function decryptStringToken(
+  token: string | null | undefined
+): Promise<string | null> {
+  if (!token || typeof token !== "string" || token.length > 1024) {
+    return null;
+  }
+  try {
+    const combined = fromBase64Url(token);
+    if (combined.length <= 28) return null;
+    const iv = combined.slice(0, 12);
+    const ciphertext = combined.slice(12);
+    const key = await getAesGcmKey();
+    const decrypted = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv },
+      key,
+      ciphertext
+    );
+    const parsed = JSON.parse(new TextDecoder().decode(decrypted)) as {
+      v?: unknown;
+      e?: unknown;
+    };
+    if (typeof parsed.e !== "number" || parsed.e < Date.now()) {
+      return null;
+    }
+    return typeof parsed.v === "string" ? parsed.v : null;
+  } catch {
+    return null;
+  }
+}
