@@ -10,7 +10,9 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(request: NextRequest) {
   try {
-    const result = await activityController.getActivityLogs(request.nextUrl.searchParams);
+    const result = await activityController.getActivityLogs(
+      request.nextUrl.searchParams
+    );
 
     if (result.isCsv) {
       return new NextResponse(result.csvContent, {
@@ -21,11 +23,20 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    return NextResponse.json({
-      success: true,
-      data: result.data,
-      pagination: result.pagination,
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        data: result.data,
+        pagination: result.pagination,
+      },
+      {
+        headers: {
+          "Cache-Control": "private, no-cache, no-store, must-revalidate",
+          Pragma: "no-cache",
+          Expires: "0",
+        },
+      }
+    );
   } catch (error) {
     return handleAuthError(error);
   }

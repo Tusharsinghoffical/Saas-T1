@@ -1,51 +1,241 @@
-﻿import React from "react";
+"use client";
+
+import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
-import { CheckSquare, User, LogOut } from "lucide-react";
-import { NotificationBell } from "@/components/notifications/NotificationBell";
-import { Logo } from "@/components/ui/Logo";
+import { usePathname } from "next/navigation";
+import { CheckSquare, LogOut, Sparkles, User } from "lucide-react";
+import {
+  DashboardSidebar,
+  type NavGroup,
+  type UserProfileInfo,
+} from "@/components/navigation/DashboardSidebar";
+import { buildSidebarNavGroups } from "@/components/navigation/roleNavMapper";
+import { DashboardHeader } from "@/components/navigation/DashboardHeader";
+import { performClientSignOut } from "@/lib/auth/clientSignOut";
+import { SessionGuard } from "@/components/auth/SessionGuard";
 
-export default function EmployeeLayout({ children }: { children: React.ReactNode }) {
+export default function EmployeeLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const pathname = usePathname();
+  const [employeeInfo, setEmployeeInfo] = useState<UserProfileInfo | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isMobileOpen, setIsMobileOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+
+  const handleSignOut = async (e: React.MouseEvent) => {
+    e.preventDefault();
+    if (isLoggingOut) return;
+    setIsLoggingOut(true);
+    await performClientSignOut("/");
+  };
+
+  // Hydrate collapsed state from localStorage
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("tasq_employee_sidebar_collapsed");
+      if (saved !== null) {
+        setCollapsed(saved === "true");
+      }
+    } catch {
+      // Ignore
+    }
+  }, []);
+
+  const handleToggleCollapse = () => {
+    setCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("tasq_employee_sidebar_collapsed", String(next));
+      } catch {
+        // Ignore
+      }
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    setIsLoading(true);
+    fetch("/api/v1/dashboard/me")
+      .then((res) => res.json())
+      .then((json) => {
+        if (json.success && json.data?.profile) {
+          const p = json.data.profile;
+          setEmployeeInfo({
+            id: p.id,
+            fullName: p.fullName || "Team Member",
+            email: p.email || "employee@workspace.com",
+            position: p.position || null,
+            phoneNumber: p.phoneNumber || null,
+            teamName: p.teamName || "General Squad",
+            orgName: p.orgName || "Workspace",
+            role: "employee",
+            employeeCode: p.employeeCode,
+            avatarUrl: p.avatarUrl,
+          });
+        }
+      })
+      .catch(() => {})
+      .finally(() => setIsLoading(false));
+  }, []);
+
+  // Real-time synchronization of personal profile details
+  useEffect(() => {
+    const handleProfileUpdated = (e: any) => {
+      const updated = e.detail || e.data?.profile;
+      if (updated) {
+        setEmployeeInfo((prev) =>
+          prev
+            ? {
+                ...prev,
+                fullName: updated.fullName || prev.fullName,
+                email:
+                  updated.email !== undefined ? updated.email : prev.email,
+                position:
+                  updated.position !== undefined
+                    ? updated.position
+                    : prev.position,
+                phoneNumber:
+                  updated.phoneNumber !== undefined
+                    ? updated.phoneNumber
+                    : prev.phoneNumber,
+                avatarUrl:
+                  updated.avatarUrl !== undefined
+                    ? updated.avatarUrl
+                    : prev.avatarUrl,
+              }
+            : null
+        );
+      }
+    };
+
+    window.addEventListener("tasq:profile_updated", handleProfileUpdated);
+
+    let bc: BroadcastChannel | null = null;
+    try {
+      if (typeof window !== "undefined" && "BroadcastChannel" in window) {
+        bc = new BroadcastChannel("tasq-profile-channel");
+        bc.onmessage = (event) => {
+          if (event.data?.profile) {
+            handleProfileUpdated({ detail: event.data.profile });
+          }
+        };
+      }
+    } catch {}
+
+    return () => {
+      window.removeEventListener("tasq:profile_updated", handleProfileUpdated);
+      if (bc) bc.close();
+    };
+  }, []);
+
+  const navGroups: NavGroup[] = useMemo(
+    () => buildSidebarNavGroups("employee", employeeInfo?.position),
+    [employeeInfo?.position]
+  );
+
+  const breadcrumbs = useMemo(() => {
+    const squad = employeeInfo?.teamName || "General Squad";
+    if (pathname?.includes("/employee/profile")) {
+      return [
+        { label: squad, href: "/employee/dashboard" },
+        { label: "Member", href: "/employee/dashboard" },
+        { label: "My Profile" },
+      ];
+    }
+    return [
+      { label: squad, href: "/employee/dashboard" },
+      { label: "Member", href: "/employee/dashboard" },
+      { label: "My Tasks" },
+    ];
+  }, [employeeInfo?.teamName, pathname]);
+
+  const initials = employeeInfo?.fullName
+    ? employeeInfo.fullName
+        .split(" ")
+        .map((n) => n[0])
+        .join("")
+        .slice(0, 2)
+        .toUpperCase()
+    : "EM";
+
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
-      {/* Sticky Mobile-Friendly Header */}
-      <header className="h-16 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md px-4 sm:px-6 flex items-center justify-between sticky top-0 z-40">
-        <Logo size="md" href="/employee/dashboard" />
+    <div className="flex min-h-screen w-full overflow-x-clip bg-slate-50/70 dark:bg-slate-950">
+      {/* ── Desktop Collapsible Sidebar ── */}
+      <DashboardSidebar
+        role="employee"
+        user={employeeInfo}
+        isLoadingUser={isLoading}
+        navGroups={navGroups}
+        isMobileOpen={isMobileOpen}
+        onMobileClose={() => setIsMobileOpen(false)}
+        collapsed={collapsed}
+        onToggleCollapse={handleToggleCollapse}
+        homeHref="/employee/dashboard"
+      />
+      <SessionGuard />
 
-        <div className="flex items-center gap-2 sm:gap-3">
-          <NotificationBell />
+      {/* ── Main Workspace Area ── */}
+      <div className="flex min-w-0 flex-1 flex-col transition-all duration-300">
+        <DashboardHeader
+          onOpenMobileMenu={() => setIsMobileOpen(true)}
+          breadcrumbs={breadcrumbs}
+          isRealtimeConnected={true}
+          userInitials={initials}
+          userId={employeeInfo?.id}
+        />
+
+        <main className="flex-1 min-w-0 p-3 pb-24 sm:p-6 sm:pb-10 lg:p-8">
+          <div className="mx-auto w-full max-w-7xl min-w-0">{children}</div>
+        </main>
+
+        {/* ── Mobile Floating Glassmorphic Bottom Navigation Bar ── */}
+        <nav className="fixed bottom-3 left-4 right-4 z-40 flex h-15 items-center justify-around rounded-2xl border border-slate-200/80 bg-white/90 px-3 shadow-xl backdrop-blur-xl dark:border-slate-800/80 dark:bg-slate-900/90 sm:hidden">
           <Link
-            href="/login"
-            className="text-xs font-semibold px-3 py-1.5 min-h-[36px] flex items-center rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition"
-            title="Logout"
+            href="/employee/dashboard"
+            className={`flex min-h-[44px] min-w-[44px] flex-col items-center justify-center font-bold ${
+              pathname === "/employee/dashboard"
+                ? "text-primary dark:text-primary-400"
+                : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+            }`}
           >
-            <LogOut className="w-3.5 h-3.5 mr-1.5" />
-            <span>Logout</span>
+            <CheckSquare className="h-4.5 w-4.5" />
+            <span className="mt-0.5 text-[10px]">My Tasks</span>
           </Link>
-        </div>
-      </header>
-
-      {/* Main Container */}
-      <main className="flex-1 max-w-6xl w-full mx-auto p-4 sm:p-6 lg:p-8 pb-20 sm:pb-8">
-        {children}
-      </main>
-
-      {/* Mobile Bottom Navigation Bar */}
-      <nav className="sm:hidden fixed bottom-0 left-0 right-0 h-16 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex items-center justify-around z-40 px-2 shadow-lg">
-        <Link
-          href="/employee/dashboard"
-          className="flex flex-col items-center justify-center min-h-[44px] min-w-[44px] text-primary font-semibold"
-        >
-          <CheckSquare className="w-5 h-5" />
-          <span className="text-[10px] mt-0.5">My Tasks</span>
-        </Link>
-        <Link
-          href="/employee/dashboard"
-          className="flex flex-col items-center justify-center min-h-[44px] min-w-[44px] text-slate-500 hover:text-slate-900 dark:hover:text-slate-100"
-        >
-          <User className="w-5 h-5" />
-          <span className="text-[10px] font-medium mt-0.5">Workspace</span>
-        </Link>
-      </nav>
+          <Link
+            href="/employee/profile"
+            className={`flex min-h-[44px] min-w-[44px] flex-col items-center justify-center font-medium ${
+              pathname === "/employee/profile"
+                ? "text-primary dark:text-primary-400"
+                : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+            }`}
+          >
+            <User className="h-4.5 w-4.5" />
+            <span className="mt-0.5 text-[10px]">Profile</span>
+          </Link>
+          <button
+            type="button"
+            onClick={() => setIsMobileOpen(true)}
+            className="flex min-h-[44px] min-w-[44px] flex-col items-center justify-center font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+          >
+            <Sparkles className="h-4.5 w-4.5" />
+            <span className="mt-0.5 text-[10px]">Workspace</span>
+          </button>
+          <Link
+            href="/"
+            onClick={handleSignOut}
+            className={`flex min-h-[44px] min-w-[44px] flex-col items-center justify-center font-medium text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 ${
+              isLoggingOut ? "pointer-events-none opacity-50" : ""
+            }`}
+          >
+            <LogOut className={`h-4.5 w-4.5 ${isLoggingOut ? "animate-spin" : ""}`} />
+            <span className="mt-0.5 text-[10px]">{isLoggingOut ? "Signing out…" : "Sign Out"}</span>
+          </Link>
+        </nav>
+      </div>
     </div>
   );
 }

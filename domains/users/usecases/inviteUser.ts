@@ -15,14 +15,23 @@ export async function inviteUserUseCase(
 ): Promise<{ success: boolean; message: string }> {
   const inviterRole = context.role;
 
-  // 1. Employee cannot invite anyone
+  // 1. Only admin and manager can invite team members
   if (inviterRole === "employee") {
-    throw new ForbiddenError("Employees are not authorized to invite team members.");
+    throw new ForbiddenError(
+      "Employees are not authorized to invite team members."
+    );
+  }
+  if (inviterRole !== "admin" && inviterRole !== "manager") {
+    throw new ForbiddenError(
+      "Only admins and managers are authorized to invite team members."
+    );
   }
 
   // 2. Manager can ONLY invite employees (cannot invite admin or manager)
   if (inviterRole === "manager" && input.role !== "employee") {
-    throw new ForbiddenError("Managers can only invite team members with the 'employee' role.");
+    throw new ForbiddenError(
+      "Managers can only invite team members with the 'employee' role."
+    );
   }
 
   // 3. Validate email

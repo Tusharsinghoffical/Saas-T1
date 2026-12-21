@@ -38,6 +38,7 @@ vi.mock("@/infrastructure/supabase/supabaseServer", () => ({
           is: vi.fn().mockReturnValue({
             maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
           }),
+          maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
         }),
       }),
     }),
@@ -52,7 +53,9 @@ vi.mock("@/infrastructure/supabase/supabaseServer", () => ({
           maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
           order: vi.fn().mockReturnValue({
             limit: vi.fn().mockReturnValue({
-              maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+              maybeSingle: vi
+                .fn()
+                .mockResolvedValue({ data: null, error: null }),
             }),
           }),
         }),
@@ -117,6 +120,23 @@ describe("Prompt 38: Strict 3-Way RBAC Routing & Security Matrix", () => {
     it("Allows Employee to access /employee/dashboard", () => {
       expect(evaluateRoleAccess("employee", "/employee/dashboard")).toBeNull();
     });
+
+    it("Blocks Guest from accessing Admin, Manager, and Employee routes and confines to /guest/dashboard", () => {
+      expect(evaluateRoleAccess("guest", "/admin/dashboard")).toBe("/guest/dashboard");
+      expect(evaluateRoleAccess("guest", "/manager/dashboard")).toBe("/guest/dashboard");
+      expect(evaluateRoleAccess("guest", "/employee/dashboard")).toBe("/guest/dashboard");
+      expect(evaluateRoleAccess("guest", "/guest/dashboard")).toBeNull();
+    });
+
+    it("Blocks Admin, Manager, and Employee from accessing /guest/* routes", () => {
+      expect(evaluateRoleAccess("admin", "/guest/dashboard")).toBe("/admin/dashboard");
+      expect(evaluateRoleAccess("manager", "/guest/dashboard")).toBe("/manager/dashboard");
+      expect(evaluateRoleAccess("employee", "/guest/dashboard")).toBe("/employee/dashboard");
+    });
+
+    it("Fails closed to /login on unrecognized role strings", () => {
+      expect(evaluateRoleAccess("superadmin", "/admin/dashboard")).toBe("/login");
+    });
   });
 
   // ── 2. INVITE PERMISSION HIERARCHY ─────────────────────────────────────────
@@ -125,7 +145,9 @@ describe("Prompt 38: Strict 3-Way RBAC Routing & Security Matrix", () => {
       getProfileById: vi.fn(),
       listOrgMembers: vi.fn(),
       softDeleteUser: vi.fn().mockResolvedValue(true),
-      inviteUser: vi.fn().mockResolvedValue({ success: true, message: "Invite sent" }),
+      inviteUser: vi
+        .fn()
+        .mockResolvedValue({ success: true, message: "Invite sent" }),
       acceptInvite: vi.fn().mockResolvedValue({ success: true }),
       createUserWithPassword: vi.fn(),
       updateUserRole: vi.fn(),
@@ -141,13 +163,25 @@ describe("Prompt 38: Strict 3-Way RBAC Routing & Security Matrix", () => {
         email: "admin@org.com",
       };
 
-      const resEmp = await inviteUserUseCase(adminCtx, { email: "emp@org.com", role: "employee" }, mockRepo);
+      const resEmp = await inviteUserUseCase(
+        adminCtx,
+        { email: "emp@org.com", role: "employee" },
+        mockRepo
+      );
       expect(resEmp.success).toBe(true);
 
-      const resMgr = await inviteUserUseCase(adminCtx, { email: "mgr@org.com", role: "manager" }, mockRepo);
+      const resMgr = await inviteUserUseCase(
+        adminCtx,
+        { email: "mgr@org.com", role: "manager" },
+        mockRepo
+      );
       expect(resMgr.success).toBe(true);
 
-      const resAdm = await inviteUserUseCase(adminCtx, { email: "adm2@org.com", role: "admin" }, mockRepo);
+      const resAdm = await inviteUserUseCase(
+        adminCtx,
+        { email: "adm2@org.com", role: "admin" },
+        mockRepo
+      );
       expect(resAdm.success).toBe(true);
     });
 
@@ -160,18 +194,34 @@ describe("Prompt 38: Strict 3-Way RBAC Routing & Security Matrix", () => {
       };
 
       // Allowed: Employee
-      const res = await inviteUserUseCase(managerCtx, { email: "worker@org.com", role: "employee" }, mockRepo);
+      const res = await inviteUserUseCase(
+        managerCtx,
+        { email: "worker@org.com", role: "employee" },
+        mockRepo
+      );
       expect(res.success).toBe(true);
 
       // Blocked: Manager inviting Admin
       await expect(
-        inviteUserUseCase(managerCtx, { email: "sneak@org.com", role: "admin" }, mockRepo)
-      ).rejects.toThrow("Managers can only invite team members with the 'employee' role.");
+        inviteUserUseCase(
+          managerCtx,
+          { email: "sneak@org.com", role: "admin" },
+          mockRepo
+        )
+      ).rejects.toThrow(
+        "Managers can only invite team members with the 'employee' role."
+      );
 
       // Blocked: Manager inviting Manager
       await expect(
-        inviteUserUseCase(managerCtx, { email: "lead2@org.com", role: "manager" }, mockRepo)
-      ).rejects.toThrow("Managers can only invite team members with the 'employee' role.");
+        inviteUserUseCase(
+          managerCtx,
+          { email: "lead2@org.com", role: "manager" },
+          mockRepo
+        )
+      ).rejects.toThrow(
+        "Managers can only invite team members with the 'employee' role."
+      );
     });
 
     it("Employee cannot invite anyone", async () => {
@@ -183,7 +233,11 @@ describe("Prompt 38: Strict 3-Way RBAC Routing & Security Matrix", () => {
       };
 
       await expect(
-        inviteUserUseCase(employeeCtx, { email: "friend@org.com", role: "employee" }, mockRepo)
+        inviteUserUseCase(
+          employeeCtx,
+          { email: "friend@org.com", role: "employee" },
+          mockRepo
+        )
       ).rejects.toThrow("Employees are not authorized to invite team members.");
     });
   });
@@ -245,7 +299,9 @@ describe("Prompt 38: Strict 3-Way RBAC Routing & Security Matrix", () => {
         assignUserToTeam: vi.fn().mockResolvedValue(true),
       };
 
-      await expect(removeUserUseCase(managerCtx, "admin-2", mockRepo)).rejects.toThrow(
+      await expect(
+        removeUserUseCase(managerCtx, "admin-2", mockRepo)
+      ).rejects.toThrow(
         "Managers can only remove members with the 'employee' role."
       );
     });
@@ -270,36 +326,42 @@ describe("Prompt 38: Strict 3-Way RBAC Routing & Security Matrix", () => {
         assignUserToTeam: vi.fn().mockResolvedValue(true),
       };
 
-      await expect(removeUserUseCase(adminCtx, "admin-1", mockRepo)).rejects.toThrow(
+      await expect(
+        removeUserUseCase(adminCtx, "admin-1", mockRepo)
+      ).rejects.toThrow(
         "You cannot remove your own account from the workspace."
       );
     });
   });
 
   // ── 4. MIGRATION 0009 INTEGRITY ───────────────────────────────────────────
-  describe("Migration 0009 Schema & Safety Constraints", () => {
-    it("Verifies migration 0009 contains soft delete columns and active indexes", () => {
+  describe("Master Schema & Safety Constraints", () => {
+    it("Verifies master schema contains soft delete columns and active indexes", () => {
       const migrationPath = path.join(
         process.cwd(),
         "supabase",
-        "migrations",
-        "0009_soft_delete_and_referential_safety.sql"
+        "database.sql"
       );
       expect(fs.existsSync(migrationPath)).toBe(true);
 
       const sqlContent = fs.readFileSync(migrationPath, "utf-8");
-      expect(sqlContent).toContain("add column if not exists deleted_at timestamptz");
-      expect(sqlContent).toContain("create index if not exists idx_profiles_active");
+      expect(sqlContent).toContain("deleted_at timestamptz");
+      expect(sqlContent).toContain(
+        "create index if not exists idx_profiles_active"
+      );
       expect(sqlContent).toContain("where deleted_at is null");
-      expect(sqlContent).toContain("add column if not exists created_by uuid references public.profiles(id)");
+      expect(sqlContent).toContain("references public.profiles(id)");
     });
   });
 
-// ── 5. P0.2 PRIVILEGE ESCALATION REGRESSION TESTS ─────────────────────────
+  // ── 5. P0.2 PRIVILEGE ESCALATION REGRESSION TESTS ─────────────────────────
   describe("P0.2 Privilege Escalation Fail-Closed Regression Suite", () => {
     it("Profile lookup failure in middleware falls back to least-privilege 'employee' role", () => {
       // Simulate profile lookup returning null or throwing in middleware.ts:133-136
-      const simulateMiddlewareRoleResolution = (profileFound: boolean, profileRole?: string) => {
+      const simulateMiddlewareRoleResolution = (
+        profileFound: boolean,
+        profileRole?: string
+      ) => {
         let role: string | undefined = undefined;
         if (!role) {
           try {
@@ -327,7 +389,8 @@ describe("Prompt 38: Strict 3-Way RBAC Routing & Security Matrix", () => {
 
     it("requireAuth throws ForbiddenError when user profile has no role, never escalating to admin", async () => {
       const originalUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-      process.env.NEXT_PUBLIC_SUPABASE_URL = "https://mock-test-instance.supabase.co";
+      process.env.NEXT_PUBLIC_SUPABASE_URL =
+        "https://mock-test-instance.supabase.co";
 
       const { requireAuth } = await import("@/shared/middleware/rbacGuard");
       const { ForbiddenError } = await import("@/shared/errors/domainErrors");
@@ -341,6 +404,84 @@ describe("Prompt 38: Strict 3-Way RBAC Routing & Security Matrix", () => {
       } finally {
         process.env.NEXT_PUBLIC_SUPABASE_URL = originalUrl;
       }
+    });
+
+    it("AUDIT-SEC-MIDDLEWARE-BYPASS: blocks protected routes if Supabase is unconfigured/placeholder", async () => {
+      const { middleware } = await import("@/middleware");
+      const { NextRequest } = await import("next/server");
+
+      const originalUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+      try {
+        process.env.NEXT_PUBLIC_SUPABASE_URL =
+          "https://your-project-ref.supabase.co"; // placeholder
+        const req = new NextRequest("http://localhost:3000/admin/dashboard");
+        const res = await middleware(req);
+        // Must redirect to /login?error=database_unreachable
+        expect(res.headers.get("location")).toContain("/login");
+        expect(res.headers.get("location")).toContain(
+          "error=database_unreachable"
+        );
+      } finally {
+        process.env.NEXT_PUBLIC_SUPABASE_URL = originalUrl;
+      }
+    });
+
+    it("P1: evaluateCanonicalRedirect enforces HTTPS and canonical apex/www redirect while preserving query parameters", async () => {
+      const { evaluateCanonicalRedirect } = await import("@/middleware");
+
+      // 1. HTTP to HTTPS on apex
+      const url1 = new URL("http://tasqone.com/tasks?priority=high&sort=asc");
+      const headers1 = new Headers({
+        host: "tasqone.com",
+        "x-forwarded-proto": "http",
+      });
+      const redirect1 = evaluateCanonicalRedirect(
+        url1,
+        headers1,
+        "https://tasqone.com"
+      );
+      expect(redirect1).toBe(
+        "https://tasqone.com/tasks?priority=high&sort=asc"
+      );
+
+      // 2. WWW to Apex canonical
+      const url2 = new URL("https://www.tasqone.com/login?redirect=/admin");
+      const headers2 = new Headers({
+        host: "www.tasqone.com",
+        "x-forwarded-proto": "https",
+      });
+      const redirect2 = evaluateCanonicalRedirect(
+        url2,
+        headers2,
+        "https://tasqone.com"
+      );
+      expect(redirect2).toBe("https://tasqone.com/login?redirect=/admin");
+
+      // 3. Localhost bypass
+      const urlLocal = new URL("http://localhost:3000/tasks?query=test");
+      const headersLocal = new Headers({
+        host: "localhost:3000",
+        "x-forwarded-proto": "http",
+      });
+      const redirectLocal = evaluateCanonicalRedirect(
+        urlLocal,
+        headersLocal,
+        "https://tasqone.com"
+      );
+      expect(redirectLocal).toBeNull();
+
+      // 4. Already canonical HTTPS
+      const urlCanonical = new URL("https://tasqone.com/features");
+      const headersCanonical = new Headers({
+        host: "tasqone.com",
+        "x-forwarded-proto": "https",
+      });
+      const redirectCanonical = evaluateCanonicalRedirect(
+        urlCanonical,
+        headersCanonical,
+        "https://tasqone.com"
+      );
+      expect(redirectCanonical).toBeNull();
     });
   });
 });

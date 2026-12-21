@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">TASQ-ONE</string>
+    <string name="title_activity_main">TASQ-ONE</string>
+    <string name="package_name">com.tasqone.app</string>
+    <string name="custom_url_scheme">com.tasqone.app</string>
+</resources>

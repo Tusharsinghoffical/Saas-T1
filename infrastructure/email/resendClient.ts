@@ -4,12 +4,15 @@
  */
 import sanitizeHtml from "sanitize-html";
 import { logger } from "@/infrastructure/logger/logger";
+import { pushToEmailDlq } from "./emailDlqRepository";
+import { incrementQuota } from "@/infrastructure/redis/redisClient";
 
 export interface SendEmailOptions {
   to: string;
   subject: string;
   html: string;
   text?: string;
+  skipDlq?: boolean;
 }
 
 export async function sendEmail({
@@ -17,7 +20,12 @@ export async function sendEmail({
   subject,
   html,
   text,
-}: SendEmailOptions): Promise<{ success: boolean; id?: string; error?: string }> {
+  skipDlq = false,
+}: SendEmailOptions): Promise<{
+  success: boolean;
+  id?: string;
+  error?: string;
+}> {
   const apiKey = process.env.RESEND_API_KEY;
 
   if (!apiKey || apiKey.includes("placeholder") || !apiKey.startsWith("re_")) {
@@ -26,6 +34,16 @@ export async function sendEmail({
   }
 
   try {
+    const emailFrom =
+      process.env.EMAIL_FROM || "TASQ-ONE <notifications@tasq-one.com>";
+    if (!process.env.EMAIL_FROM && process.env.NODE_ENV === "production") {
+      logger.warn({
+        event: "email_from_default_fallback",
+        message:
+          "EMAIL_FROM is unset in production. Falling back to 'TASQ-ONE <notifications@tasq-one.com>'. Verify domain in Resend.",
+      });
+    }
+
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: {
@@ -33,7 +51,7 @@ export async function sendEmail({
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        from: "TASQ-ONE <notifications@tasq-one.com>",
+        from: emailFrom,
         to: [to],
         subject,
         html,
@@ -43,13 +61,46 @@ export async function sendEmail({
 
     const json = await res.json();
     if (!res.ok) {
-      logger.error({ event: "resend_api_error", to, subject, error: json.message });
+      logger.error({
+        event: "resend_api_error",
+        to,
+        subject,
+        error: json.message,
+      });
+      if (!skipDlq) {
+        await pushToEmailDlq({
+          recipient_email: to,
+          subject,
+          html,
+          last_error: json.message || "Resend API error",
+        });
+      }
       return { success: false, error: json.message || "Resend API error" };
     }
 
+    const today = new Date().toISOString().split("T")[0];
+    const month = today.slice(0, 7);
+    await Promise.all([
+      incrementQuota(`quota:resend:emails:${today}`, 86400),
+      incrementQuota(`quota:resend:emails:${month}`, 2764800),
+    ]);
+
     return { success: true, id: json.id };
   } catch (err: any) {
-    logger.error({ event: "email_dispatch_failed", to, subject, error: err.message });
+    logger.error({
+      event: "email_dispatch_failed",
+      to,
+      subject,
+      error: err.message,
+    });
+    if (!skipDlq) {
+      await pushToEmailDlq({
+        recipient_email: to,
+        subject,
+        html,
+        last_error: err.message || "Failed to dispatch email",
+      });
+    }
     return { success: false, error: err.message || "Failed to dispatch email" };
   }
 }
@@ -66,17 +117,45 @@ function escapeHtml(str: string): string {
     .replace(/'/g, "&#039;");
 }
 
+function hasHtmlTag(str: string): boolean {
+  let idx = str.indexOf("<");
+  while (idx !== -1 && idx + 1 < str.length) {
+    const code = str.charCodeAt(idx + 1);
+    const isAsciiLetter =
+      (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
+    if (isAsciiLetter) {
+      return str.indexOf(">", idx + 2) !== -1;
+    }
+    idx = str.indexOf("<", idx + 1);
+  }
+  return false;
+}
+
 function sanitizeMessage(msg: string): string {
   if (!msg) return "";
   // If plain text (no HTML tags), escape entities and convert newlines
-  if (!/<[a-z][\s\S]*>/i.test(msg)) {
+  if (!hasHtmlTag(msg)) {
     return escapeHtml(msg).replace(/\n/g, "<br/>");
   }
   // If rich HTML: use sanitize-html with explicit allowlist.
   // SECURITY: Only these tags/attributes are allowed — everything else (script,
   // iframe, object, event handlers, javascript: URLs) is stripped by default.
   return sanitizeHtml(msg, {
-    allowedTags: ["b", "i", "em", "strong", "u", "s", "p", "br", "ul", "ol", "li", "a", "span"],
+    allowedTags: [
+      "b",
+      "i",
+      "em",
+      "strong",
+      "u",
+      "s",
+      "p",
+      "br",
+      "ul",
+      "ol",
+      "li",
+      "a",
+      "span",
+    ],
     allowedAttributes: {
       a: ["href", "title"],
       span: ["style"],
@@ -114,7 +193,8 @@ export function buildNotificationEmailHtml({
   const safeTitle = escapeHtml(title);
   const safeMessage = sanitizeMessage(message);
   const safeActionText = escapeHtml(actionText);
-  const safeActionUrl = actionUrl && /^https?:\/\//i.test(actionUrl) ? actionUrl : null;
+  const safeActionUrl =
+    actionUrl && /^https?:\/\//i.test(actionUrl) ? actionUrl : null;
 
   return `
 <!DOCTYPE html>

@@ -1,6 +1,6 @@
 /**
  * Groq AI Client Wrapper (Zero AWS, lightweight fetch-based OpenAI-compatible API)
- * Default Model: llama-3.3-70b-versatile
+ * Per Global Rule G9: No silent demo/mock fallbacks; missing/invalid config fails explicitly.
  */
 
 export interface GroqCompletionOptions {
@@ -22,91 +22,27 @@ export interface GroqCompletionResult {
 export async function groqChatCompletion({
   systemPrompt,
   userPrompt,
-  model = "llama-3.3-70b-versatile",
+  model = process.env.GROQ_MODEL || "llama-3.3-70b-versatile",
   temperature = 0.2,
   responseFormat = "text",
   maxTokens = 1500,
 }: GroqCompletionOptions): Promise<GroqCompletionResult> {
   const apiKey = process.env.GROQ_API_KEY;
 
-  if (!apiKey || apiKey.includes("placeholder") || !apiKey.startsWith("gsk_")) {
-    // Return formatted mock when valid API key is absent
-    if (responseFormat === "json_object") {
-      if (
-        userPrompt.toLowerCase().includes("enhance") ||
-        systemPrompt.toLowerCase().includes("enhance")
-      ) {
-        return {
-          success: true,
-          model: `${model} (demo-mode)`,
-          content: JSON.stringify({
-            title: "Enhanced: " + userPrompt.slice(0, 45).replace(/["']/g, ""),
-            description: `**Objective:**\n${userPrompt}\n\n**Acceptance Criteria:**\n- Verify end-to-end functionality\n- Ensure zero console errors & full test coverage\n- Document user-facing changes`,
-            priority: "high",
-            suggestedTags: ["feature", "core", "ai-optimized"],
-            checklist: [
-              "Review requirement specs",
-              "Implement core logic",
-              "Execute automated verification",
-            ],
-          }),
-        };
-      }
+  const isInvalidKey =
+    !apiKey ||
+    apiKey.includes("placeholder") ||
+    apiKey.includes("mock") ||
+    apiKey.includes("dummy") ||
+    apiKey.includes("your_") ||
+    !apiKey.startsWith("gsk_");
 
-      if (
-        userPrompt.toLowerCase().includes("workload") ||
-        systemPrompt.toLowerCase().includes("workload")
-      ) {
-        return {
-          success: true,
-          model: `${model} (demo-mode)`,
-          content: JSON.stringify({
-            recommendedAssignee: "Alex Smith",
-            confidenceScore: 0.94,
-            reasoning:
-              "Alex Smith has the lowest open task backlog (1 active task) and relevant specialization.",
-            workloadBalanceScore: 88,
-          }),
-        };
-      }
-
-      if (
-        userPrompt.toLowerCase().includes("summary") ||
-        systemPrompt.toLowerCase().includes("summary")
-      ) {
-        return {
-          success: true,
-          model: `${model} (demo-mode)`,
-          content: JSON.stringify({
-            headline: "Strong Sprint Velocity: 88% Completion Rate",
-            keyHighlights: [
-              "Completed 24 core tasks across backend and frontend modules",
-              "Resolved all overdue blocker dependencies in flight",
-              "Optimized database queries with 60s Redis caching",
-            ],
-            risks: ["2 tasks approaching due date in next 24 hours"],
-            recommendations: [
-              "Rebalance upcoming sprint backlog across team members",
-              "Schedule automated audit log archive before month end",
-            ],
-          }),
-        };
-      }
-
-      return {
-        success: true,
-        model: `${model} (demo-mode)`,
-        content: JSON.stringify({
-          message: "Processed successfully",
-          prompt: userPrompt,
-        }),
-      };
-    }
-
+  if (isInvalidKey) {
     return {
-      success: true,
-      model: `${model} (demo-mode)`,
-      content: `AI Analysis for: "${userPrompt}"\n\n- Streamlined workflow and reduced dependencies.\n- Ensured full isolation and zero latency overhead.`,
+      success: false,
+      model,
+      content: "",
+      error: "GROQ_API_KEY is not configured or invalid.",
     };
   }
 
@@ -140,7 +76,7 @@ export async function groqChatCompletion({
         success: false,
         model,
         content: "",
-        error: json.error?.message || "Groq API error",
+        error: json.error?.message || `Groq API HTTP ${res.status}`,
       };
     }
 
@@ -155,7 +91,7 @@ export async function groqChatCompletion({
       success: false,
       model,
       content: "",
-      error: err.message || "Failed to communicate with Groq API",
+      error: err?.message || "Network error communicating with Groq API",
     };
   }
 }

@@ -8,8 +8,45 @@ import { logger } from "@/infrastructure/logger/logger";
 // L1 In-memory cache for sub-millisecond local responses
 const memoryCache = new Map<string, { value: any; expiresAt: number }>();
 const memoryRateLimit = new Map<string, { count: number; expiresAt: number }>();
+let hasWarnedMemoryRateLimit = false;
 
-function getRedisConfig() {
+/**
+ * Sweeps expired keys from in-memory rate limiter and L1 cache to prevent memory leaks.
+ */
+export function sweepExpiredRateLimits(now: number = Date.now()): number {
+  let swept = 0;
+  for (const [key, entry] of memoryRateLimit.entries()) {
+    if (entry.expiresAt <= now) {
+      memoryRateLimit.delete(key);
+      swept++;
+    }
+  }
+  for (const [key, entry] of memoryCache.entries()) {
+    if (entry.expiresAt <= now) {
+      memoryCache.delete(key);
+    }
+  }
+  return swept;
+}
+
+export function _getMemoryRateLimitSize(): number {
+  return memoryRateLimit.size;
+}
+
+// Periodic TTL sweep (every 5 minutes). unref() ensures it does not keep test runners or scripts alive.
+if (typeof setInterval !== "undefined") {
+  const timer = setInterval(
+    () => {
+      sweepExpiredRateLimits();
+    },
+    5 * 60 * 1000
+  );
+  if (timer && typeof timer.unref === "function") {
+    timer.unref();
+  }
+}
+
+export function getRedisConfig() {
   const url = process.env.UPSTASH_REDIS_REST_URL;
   const token = process.env.UPSTASH_REDIS_REST_TOKEN;
   const isValid =
@@ -89,29 +126,39 @@ export async function redisSet(
   });
 
   const { url, token, isValid } = getRedisConfig();
-  if (!isValid) return true;
+  if (!isValid || !url || !token) return true;
 
   const serialized = typeof value === "string" ? value : JSON.stringify(value);
 
   try {
-    // Non-blocking background sync to Upstash.
+    // Non-blocking background sync to Upstash via POST body (avoids URL length limits).
     // STALE-CACHE POLICY: if this write fails, L1 memory cache still serves
     // fresh data for up to exSeconds. Stale cache on write failure is acceptable
     // for dashboard/notification data. Not acceptable for auth tokens (don't cache those here).
-    fetch(
-      `${url}/set/${encodeURIComponent(key)}/${encodeURIComponent(serialized)}?EX=${exSeconds}`,
-      {
-        headers: { Authorization: `Bearer ${token}` },
-        cache: "no-store",
-        signal: AbortSignal.timeout(800),
-      }
-    ).catch((err: unknown) => {
-      logger.warn({ event: "redis_write_failed", key, error: (err as Error)?.message ?? String(err) });
+    fetch(url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(["SET", key, serialized, "EX", String(exSeconds)]),
+      cache: "no-store",
+      signal: AbortSignal.timeout(800),
+    }).catch((err: unknown) => {
+      logger.warn({
+        event: "redis_write_failed",
+        key,
+        error: (err as Error)?.message ?? String(err),
+      });
     });
 
     return true;
   } catch (err: unknown) {
-    logger.warn({ event: "redis_write_failed", key, error: (err as Error)?.message ?? String(err) });
+    logger.warn({
+      event: "redis_write_failed",
+      key,
+      error: (err as Error)?.message ?? String(err),
+    });
     return true;
   }
 }
@@ -123,7 +170,7 @@ export async function redisDel(key: string): Promise<boolean> {
   memoryCache.delete(key);
 
   const { url, token, isValid } = getRedisConfig();
-  if (!isValid) return true;
+  if (!isValid || !url || !token) return true;
 
   try {
     fetch(`${url}/del/${encodeURIComponent(key)}`, {
@@ -131,11 +178,19 @@ export async function redisDel(key: string): Promise<boolean> {
       cache: "no-store",
       signal: AbortSignal.timeout(600),
     }).catch((err: unknown) => {
-      logger.warn({ event: "redis_del_failed", key, error: (err as Error)?.message ?? String(err) });
+      logger.warn({
+        event: "redis_del_failed",
+        key,
+        error: (err as Error)?.message ?? String(err),
+      });
     });
     return true;
   } catch (err: unknown) {
-    logger.warn({ event: "redis_del_failed", key, error: (err as Error)?.message ?? String(err) });
+    logger.warn({
+      event: "redis_del_failed",
+      key,
+      error: (err as Error)?.message ?? String(err),
+    });
     return false;
   }
 }
@@ -143,7 +198,10 @@ export async function redisDel(key: string): Promise<boolean> {
 /**
  * Invalidates cached dashboard data for an organization or team across all roles.
  */
-export async function invalidateOrgDashboardCache(orgId: string, teamId?: string | null) {
+export async function invalidateOrgDashboardCache(
+  orgId: string,
+  teamId?: string | null
+) {
   // Clear memory cache keys matching this organization's dashboard
   Array.from(memoryCache.keys()).forEach((key) => {
     if (
@@ -186,18 +244,24 @@ export async function checkRateLimit(
   windowSeconds: number = 60
 ): Promise<{ success: boolean; remaining: number; resetInSeconds: number }> {
   const { url, token, isValid } = getRedisConfig();
-  const isProduction = process.env.NODE_ENV === "production";
+  const failClosed = process.env.FAIL_CLOSED_RATE_LIMIT === "true";
 
-  if (isProduction && !isValid) {
+  if (failClosed && !isValid) {
     logger.error({
       event: "rate_limiter_unavailable",
-      message: "UPSTASH_REDIS_REST_URL or TOKEN is missing in production.",
+      message:
+        "UPSTASH_REDIS_REST_URL or TOKEN is missing with FAIL_CLOSED_RATE_LIMIT enabled.",
     });
     throw new Error("Rate limiting service unavailable.");
   }
 
   if (isValid) {
     try {
+      const today = new Date().toISOString().split("T")[0];
+      const month = today.slice(0, 7);
+      const quotaKey = `quota:upstash:commands:${today}`;
+      const monthlyQuotaKey = `quota:upstash:commands:${month}`;
+      
       const pipelineRes = await fetch(`${url}/pipeline`, {
         method: "POST",
         headers: {
@@ -208,6 +272,10 @@ export async function checkRateLimit(
           ["INCR", key],
           ["EXPIRE", key, windowSeconds, "NX"],
           ["TTL", key],
+          ["INCR", quotaKey],
+          ["EXPIRE", quotaKey, 86400, "NX"],
+          ["INCR", monthlyQuotaKey],
+          ["EXPIRE", monthlyQuotaKey, 2764800, "NX"]
         ]),
         cache: "no-store",
         signal: AbortSignal.timeout(600),
@@ -227,41 +295,109 @@ export async function checkRateLimit(
         };
       }
     } catch (err: any) {
-      logger.error({
+      logger.warn({
         event: "redis_pipeline_rate_limit_failed",
         key,
         error: err?.message,
       });
-      if (isProduction) {
+      if (failClosed) {
         throw new Error("Rate limiting service temporarily unavailable.");
       }
     }
   }
 
-  // Resilient in-memory fallback ONLY for development and automated tests
-  logger.warn({
-    event: "rate_limit_memory_fallback",
-    key,
-    message: "In multi-replica deployments, limits multiply per pod.",
-  });
+  // Resilient in-memory fallback (handles dev, test, and production when remote Upstash is unconfigured or unreachable)
+  if (!hasWarnedMemoryRateLimit) {
+    hasWarnedMemoryRateLimit = true;
+    logger.warn({
+      event: "rate_limit_memory_fallback",
+      key,
+      message: "Using in-memory rate limiting fallback.",
+    });
+  }
   const now = Date.now();
   const entry = memoryRateLimit.get(key);
 
   if (!entry || entry.expiresAt < now) {
+    if (memoryRateLimit.size >= 10000) {
+      sweepExpiredRateLimits(now);
+      if (memoryRateLimit.size >= 10000) {
+        const oldestKey = memoryRateLimit.keys().next().value;
+        if (oldestKey) memoryRateLimit.delete(oldestKey);
+      }
+    }
     memoryRateLimit.set(key, {
       count: 1,
       expiresAt: now + windowSeconds * 1000,
     });
-    return { success: true, remaining: limit - 1, resetInSeconds: windowSeconds };
+    return {
+      success: true,
+      remaining: limit - 1,
+      resetInSeconds: windowSeconds,
+    };
   }
 
   entry.count += 1;
   const remaining = Math.max(0, limit - entry.count);
-  const resetInSeconds = Math.max(1, Math.round((entry.expiresAt - now) / 1000));
+  const resetInSeconds = Math.max(
+    1,
+    Math.round((entry.expiresAt - now) / 1000)
+  );
 
   return {
     success: entry.count <= limit,
     remaining,
     resetInSeconds,
   };
+}
+export async function incrementQuota(
+  key: string,
+  ttlSeconds: number = 86400
+): Promise<void> {
+  const { url, token, isValid } = getRedisConfig();
+  if (isValid) {
+    try {
+      await fetch(`${url}/pipeline`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify([
+          ["INCR", key],
+          ["EXPIRE", key, ttlSeconds, "NX"]
+        ]),
+        cache: "no-store",
+        signal: AbortSignal.timeout(600),
+      });
+    } catch (e) {
+      // Best effort
+    }
+  }
+}
+
+export async function acquireIdempotencyKey(key: string, ttlSeconds: number = 86400): Promise<boolean> {
+  const { url, token, isValid } = getRedisConfig();
+  if (!isValid || !url || !token) return true; // Fallback to allowing request if no redis
+
+  try {
+    const res = await fetch(`${url}/pipeline`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify([
+        ["SET", key, "1", "NX", "EX", ttlSeconds]
+      ]),
+      cache: "no-store",
+      signal: AbortSignal.timeout(600),
+    });
+
+    if (!res.ok) return true;
+    const json = await res.json();
+    if (Array.isArray(json) && json.length > 0) {
+      return json[0].result === "OK";
+    }
+    return true;
+  } catch (e) {
+    return true;
+  }
 }

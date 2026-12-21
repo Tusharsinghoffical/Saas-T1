@@ -58,18 +58,53 @@ export async function sendSlackNotification({
       ],
     };
 
-    const res = await fetch(webhookUrl, {
+    let parsedWebhook: URL;
+    try {
+      parsedWebhook = new URL(webhookUrl);
+    } catch {
+      return { success: false, error: "Invalid Slack webhook URL." };
+    }
+
+    const ALLOWED_SLACK_HOSTS: Record<string, string> = {
+      "hooks.slack.com": "https://hooks.slack.com",
+      "hooks.slack-gov.com": "https://hooks.slack-gov.com",
+    };
+
+    const allowedOrigin =
+      parsedWebhook.protocol === "https:"
+        ? ALLOWED_SLACK_HOSTS[parsedWebhook.hostname]
+        : undefined;
+
+    if (!allowedOrigin || !parsedWebhook.pathname.startsWith("/services/")) {
+      return {
+        success: false,
+        error: "Slack webhook URL must use HTTPS on hooks.slack.com.",
+      };
+    }
+
+    const safePath = parsedWebhook.pathname
+      .split("/")
+      .map((segment) => encodeURIComponent(decodeURIComponent(segment)))
+      .join("/");
+
+    const res = await fetch(`${allowedOrigin}${safePath}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
 
     if (!res.ok) {
-      return { success: false, error: `Slack webhook responded with status ${res.status}` };
+      return {
+        success: false,
+        error: `Slack webhook responded with status ${res.status}`,
+      };
     }
 
     return { success: true };
   } catch (err: any) {
-    return { success: false, error: err.message || "Failed to send Slack webhook notification" };
+    return {
+      success: false,
+      error: err.message || "Failed to send Slack webhook notification",
+    };
   }
 }

@@ -12,7 +12,16 @@ export const dynamic = "force-dynamic";
 export async function GET(request: NextRequest) {
   try {
     const members = await userController.getMembers();
-    return NextResponse.json({ success: true, data: members });
+    return NextResponse.json(
+      { success: true, data: members },
+      {
+        headers: {
+          "Cache-Control": "private, no-cache, no-store, must-revalidate",
+          Pragma: "no-cache",
+          Expires: "0",
+        },
+      }
+    );
   } catch (error) {
     return handleAuthError(error);
   }
@@ -31,6 +40,8 @@ export async function POST(request: NextRequest) {
       password: body.password,
       role: body.role || "employee",
       teamId: body.teamId || body.team_id,
+      position: body.position || null,
+      department: body.department || null,
     });
 
     return NextResponse.json({ success: true, ...result }, { status: 201 });

@@ -1,10 +1,40 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/infrastructure/supabase/supabaseServer";
+import {
+  decryptRedirectTarget,
+  sanitizeInternalPath,
+} from "@/lib/security/urlCrypto";
 
 export async function GET(request: Request) {
-  const { searchParams, origin } = new URL(request.url);
+  const { searchParams } = new URL(request.url);
   const code = searchParams.get("code");
-  const next = searchParams.get("next") || "/admin/dashboard";
+  const nextToken = searchParams.get("next_token");
+  const rawNext = searchParams.get("next");
+
+  const requestOrigin = new URL(request.url).origin;
+  const defaultAppUrl =
+    process.env.NEXT_PUBLIC_APP_URL || "https://saas-t1.tasqoneworkos.workers.dev";
+
+  let safeOrigin = defaultAppUrl;
+  try {
+    const allowedHost = new URL(defaultAppUrl).host;
+    const forwardedHost =
+      request.headers.get("x-forwarded-host") || request.headers.get("host");
+    const forwardedProto =
+      request.headers.get("x-forwarded-proto") === "http" ? "http" : "https";
+
+    if (forwardedHost && forwardedHost === allowedHost) {
+      safeOrigin = `${forwardedProto}://${forwardedHost}`;
+    } else if (
+      process.env.NODE_ENV !== "production" &&
+      (requestOrigin.startsWith("http://localhost:") ||
+        requestOrigin.startsWith("http://127.0.0.1:"))
+    ) {
+      safeOrigin = requestOrigin;
+    }
+  } catch {
+    safeOrigin = defaultAppUrl;
+  }
 
   if (code) {
     const supabase = createClient();
@@ -30,32 +60,38 @@ export async function GET(request: Request) {
 
       const type = searchParams.get("type");
       if (type === "invite" || type === "recovery") {
-        return NextResponse.redirect(`${origin}/accept-invite`);
+        return NextResponse.redirect(`${safeOrigin}/accept-invite`);
       }
 
-      let targetPath = next;
-      // Prevent open redirect: path must start with exactly one '/' (not '//' or '\') and must be relative
-      if (
-        !targetPath ||
-        !targetPath.startsWith("/") ||
-        targetPath.startsWith("//") ||
-        targetPath.startsWith("\\") ||
-        targetPath.includes("://") ||
-        /^\/[\\\/]/.test(targetPath)
-      ) {
-        targetPath = "/employee/dashboard";
-      }
+      const decryptedNext = await decryptRedirectTarget(nextToken);
+      let targetPath =
+        decryptedNext ||
+        sanitizeInternalPath(rawNext, "/admin/dashboard");
+
+      const roleDefault =
+        role === "admin"
+          ? "/admin/dashboard"
+          : role === "manager"
+            ? "/manager/dashboard"
+            : role === "guest"
+              ? "/guest/dashboard"
+              : "/employee/dashboard";
 
       if (targetPath === "/admin/dashboard") {
-        if (role === "admin") targetPath = "/admin/dashboard";
-        else if (role === "manager") targetPath = "/manager/dashboard";
-        // Principle of least privilege: unknown/null role → employee (middleware handles re-routing)
-        else targetPath = "/employee/dashboard";
+        targetPath = roleDefault;
+      } else if (role === "guest" && !targetPath.startsWith("/guest")) {
+        targetPath = "/guest/dashboard";
+      } else if (role === "employee" && (targetPath.startsWith("/admin") || targetPath.startsWith("/manager") || targetPath.startsWith("/guest"))) {
+        targetPath = "/employee/dashboard";
+      } else if (role === "manager" && (targetPath.startsWith("/admin") || targetPath.startsWith("/employee") || targetPath.startsWith("/guest"))) {
+        targetPath = "/manager/dashboard";
       }
 
-      return NextResponse.redirect(`${origin}${targetPath}`);
+      return NextResponse.redirect(`${safeOrigin}${targetPath}`);
     }
   }
 
-  return NextResponse.redirect(`${origin}/login?error=Authentication%20failed`);
+  return NextResponse.redirect(
+    `${safeOrigin}/login?error=Authentication%20failed`
+  );
 }

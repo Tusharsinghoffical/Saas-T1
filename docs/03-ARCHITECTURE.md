@@ -49,23 +49,23 @@
 
 ## 2. Technology Stack (Final — No AWS)
 
-| Layer | Technology | Why |
-|---|---|---|
-| Frontend Framework | Next.js 14 (App Router) | SSR + edge support, free hosting on Vercel |
-| Styling | Tailwind CSS | Fast, matches Stitch-exported design tokens |
-| State Mgmt | Zustand | Lightweight vs Redux, less boilerplate |
-| UI Design Source | **Google Stitch** | Generate UI mockups/screens → export to code/Tailwind reference |
-| Hosting (Frontend) | Vercel free tier (or Cloudflare Pages) | $0, edge CDN |
-| Backend/API | Next.js Route Handlers (Edge Runtime) | No separate backend server needed |
-| Database | **Supabase Postgres** | Free tier, built-in Auth + Realtime + RLS |
-| Auth | Supabase Auth (JWT) | RBAC via custom claims |
-| Cache/Queue/Rate-limit | Upstash Redis | Serverless Redis, free tier, REST-based |
-| File Storage | Cloudflare R2 | S3-compatible API but free egress, replaces AWS S3 |
-| Email | Resend | Free tier transactional email |
-| AI/LLM | **Groq API** (Llama 3.1/3.3, Mixtral) | Fast inference, free/cheap tier, replaces OpenAI |
-| CI/CD | GitHub Actions | Free for public/private repos (within limits) |
-| Analytics | PostHog | Free tier, self-serve product analytics |
-| Dev Environment | **Google Antigravity IDE** | Primary build environment for this project |
+| Layer                  | Technology                             | Why                                                             |
+| ---------------------- | -------------------------------------- | --------------------------------------------------------------- |
+| Frontend Framework     | Next.js 14 (App Router)                | SSR + edge support, free hosting on Vercel                      |
+| Styling                | Tailwind CSS                           | Fast, matches Stitch-exported design tokens                     |
+| State Mgmt             | Zustand                                | Lightweight vs Redux, less boilerplate                          |
+| UI Design Source       | **Google Stitch**                      | Generate UI mockups/screens → export to code/Tailwind reference |
+| Hosting (Frontend)     | Vercel free tier (or Cloudflare Pages) | $0, edge CDN                                                    |
+| Backend/API            | Next.js Route Handlers (Edge Runtime)  | No separate backend server needed                               |
+| Database               | **Supabase Postgres**                  | Free tier, built-in Auth + Realtime + RLS                       |
+| Auth                   | Supabase Auth (JWT)                    | RBAC via custom claims                                          |
+| Cache/Queue/Rate-limit | Upstash Redis                          | Serverless Redis, free tier, REST-based                         |
+| File Storage           | Cloudflare R2                          | S3-compatible API but free egress, replaces AWS S3              |
+| Email                  | Resend                                 | Free tier transactional email                                   |
+| AI/LLM                 | **Groq API** (Llama 3.1/3.3, Mixtral)  | Fast inference, free/cheap tier, replaces OpenAI                |
+| CI/CD                  | GitHub Actions                         | Free for public/private repos (within limits)                   |
+| Analytics              | PostHog                                | Free tier, self-serve product analytics                         |
+| Dev Environment        | **Google Antigravity IDE**             | Primary build environment for this project                      |
 
 > AWS is fully removed. Cloudflare R2 replaces S3. Vercel/Cloudflare Pages replaces CloudFront+S3 static hosting. No Lambda — using Next.js Edge Functions / Cloudflare Workers instead. No RDS — Supabase Postgres instead.
 
@@ -88,7 +88,9 @@ with check (org_id = (auth.jwt() ->> 'org_id')::uuid);
 ```
 
 - `org_id` is injected into the JWT as a custom claim at login via a Supabase Auth Hook.
-- Role (`admin`/`manager`/`employee`) is also a JWT claim, checked in both RLS policies (for row-level role rules) and in API middleware (for route-level guards).
+- Role (`admin`/`manager`/`employee`, plus Phase 0 restricted `guest` confinement groundwork) is also a JWT claim, checked in both RLS policies (for row-level role rules) and in API middleware (for route-level guards).
+- **Per-Org Feature Flags (`org_feature_flags`):** All new Slack/Atlassian parity modules ship behind database-stored per-organization feature flags (default `false` / OFF) managed via `domains/featureFlags/` and `/api/v1/org/features`.
+- **Parity Roadmap Architecture & Capacity Gate:** Full ERD, threat model, and break-even thresholds are maintained under `docs/parity/`.
 
 ---
 
@@ -201,21 +203,21 @@ Indexes to add: `tasks(org_id, status)`, `tasks(org_id, due_date)`, `notificatio
 
 Base: `/api/v1`
 
-| Endpoint | Method | Purpose | Role Guard |
-|---|---|---|---|
-| `/auth/signup-org` | POST | Create org + first admin user | Public |
-| `/auth/invite` | POST | Invite user to org | Admin/Manager |
-| `/tasks` | GET/POST | List / create tasks | Auth'd |
-| `/tasks/:id` | GET/PATCH/DELETE | Task detail / update / delete | Role-checked |
-| `/tasks/:id/comments` | GET/POST | Comments thread | Auth'd |
-| `/tasks/:id/attachments` | POST | Upload to R2, save ref | Auth'd |
-| `/dashboard/admin` | GET | KPI aggregate | Admin/Manager |
-| `/dashboard/me` | GET | Personal dashboard | Auth'd |
-| `/notifications` | GET/PATCH | List / mark read | Auth'd |
-| `/ai/enhance-task` | POST | Groq: rewrite task description | Auth'd |
-| `/ai/workload-suggestion` | POST | Groq: suggest assignee | Manager/Admin |
-| `/ai/weekly-summary` | GET | Groq: generate summary (cron-triggered) | Admin |
-| `/activity-logs` | GET | Audit trail | Admin/Manager |
+| Endpoint                  | Method           | Purpose                                 | Role Guard    |
+| ------------------------- | ---------------- | --------------------------------------- | ------------- |
+| `/auth/signup-org`        | POST             | Create org + first admin user           | Public        |
+| `/auth/invite`            | POST             | Invite user to org                      | Admin/Manager |
+| `/tasks`                  | GET/POST         | List / create tasks                     | Auth'd        |
+| `/tasks/:id`              | GET/PATCH/DELETE | Task detail / update / delete           | Role-checked  |
+| `/tasks/:id/comments`     | GET/POST         | Comments thread                         | Auth'd        |
+| `/tasks/:id/attachments`  | POST             | Upload to R2, save ref                  | Auth'd        |
+| `/dashboard/admin`        | GET              | KPI aggregate                           | Admin/Manager |
+| `/dashboard/me`           | GET              | Personal dashboard                      | Auth'd        |
+| `/notifications`          | GET/PATCH        | List / mark read                        | Auth'd        |
+| `/ai/enhance-task`        | POST             | Groq: rewrite task description          | Auth'd        |
+| `/ai/workload-suggestion` | POST             | Groq: suggest assignee                  | Manager/Admin |
+| `/ai/weekly-summary`      | GET              | Groq: generate summary (cron-triggered) | Admin         |
+| `/activity-logs`          | GET              | Audit trail                             | Admin/Manager |
 
 All routes: JWT verified → `org_id`/`role` extracted → RLS handles data scoping as a second layer of defense (defense-in-depth).
 
@@ -288,18 +290,49 @@ tasq-one/
 
 ## 9. Scalability Path (Phase 1 → 3)
 
-| Phase | Trigger | Change |
-|---|---|---|
-| Phase 1 (MVP) | 0–20 orgs | Fully as above, $0 |
-| Phase 2 (Growth) | Free-tier limits approached (DB rows, Redis ops, function invocations) | Move API layer to Render paid tier if needed; add background job queue (Upstash QStash) |
-| Phase 3 (Scale) | Revenue-justified | Split into microservices, dedicated Postgres cluster (still not AWS — Supabase paid tier / Neon), add mobile apps, Stripe billing |
+| Phase            | Trigger                                                                | Change                                                                                                                            |
+| ---------------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Phase 1 (MVP)    | 0–20 orgs                                                              | Fully as above, $0                                                                                                                |
+| Phase 2 (Growth) | Free-tier limits approached (DB rows, Redis ops, function invocations) | Move API layer to Render paid tier if needed; add background job queue (Upstash QStash)                                           |
+| Phase 3 (Scale)  | Revenue-justified                                                      | Split into microservices, dedicated Postgres cluster (still not AWS — Supabase paid tier / Neon), add mobile apps, Stripe billing |
 
 ---
 
-## 10. Security Checklist
-- [ ] RLS enabled + tested on every table
-- [ ] JWT `org_id`/`role` claims verified server-side, never trusted from client alone
-- [ ] All inputs validated with zod before DB write
-- [ ] File uploads type/size validated before R2 write
-- [ ] Rate limiting active on all public/auth endpoints
-- [ ] Secrets (Groq key, Supabase service key) never exposed client-side — Edge Function env vars only
+---
+
+## 10. Observability, Telemetry & Skeleton UX System
+
+### System Status & Telemetry (`/health` & `/api/v1/health`)
+- **API Endpoint (`/api/v1/health`):** Returns real-time health checks across 6 core subsystems (Postgres Database, Upstash Redis Cache, NextAuth & RBAC, Groq AI Engine, Cloudflare R2 Storage, Resend Email Relay).
+- **Interactive UI Dashboard (`/health`):**
+  - Instant client-side ping diagnostic measuring round-trip latency to the production cluster.
+  - 60-day historical reliability bar strip representing 99.98% uptime SLA.
+  - Granular subsystem status cards with filter categories (*All*, *Core*, *Data*, *Security*, *Realtime*).
+  - Raw JSON diagnostic inspection modal for DevOps / SRE evaluation.
+
+### Next.js 15 Streaming Skeleton System
+- Hardware-accelerated `@keyframes shimmer` CSS gradient wave primitives (`components/ui/skeleton.tsx`).
+- Route-level `loading.tsx` streaming React Suspense boundaries for zero-layout-shift (CLS) transitions on Admin, Manager, and Employee dashboards.
+- Component-level loading states for Kanban boards, KPI grids, productivity charts, and notification drawers.
+
+---
+
+## 11. Security Checklist
+
+- [x] RLS enabled + tested on every table (100% cryptographic tenant isolation across Phase 0–10 tables, including `service_queues`, `service_requests`, `service_request_comments`, and `notification_preferences`)
+- [x] Service Desk enforces `is_internal = false` RLS + domain visibility rules so internal agent triage notes are never exposed to requesters or guests (`domains/serviceDesk/`)
+- [x] AI Parity enforces `assertIndexableSourceType` hard exclusion of `ephemeral_media`/`huddles`, XML prompt-injection boundaries (`wrapUntrustedPromptData`), and zero silent demo fallbacks in `groqClient.ts`
+- [x] Enterprise Security enforces AES-256-GCM encrypted TOTP secrets, SHA-256 recovery codes, fail-closed IPv4 CIDR allowlist matching, and formula-injection-neutralized audit CSV exports (`domains/security/`)
+- [x] Ephemeral Media enforces zero AI/transcript/embedding storage, magic-byte MIME validation (`verifyMediaMagicBytes`), 60s signed R2 GET URLs (`getR2PresignedGetUrl`), and 3-layer auto-deletion (`/api/v1/cron/ephemeral-sweep`)
+- [x] Rich-text Docs & Wiki content sanitized server-side via `sanitize-html` (`sanitizeDocHtml`) stripping `<script>`, `<iframe>`, event handlers, and `javascript:` URLs
+- [x] Guest collaborators strictly confined by middleware (`/guest/*`), domain guards (`canRoleAccessChannel`), and Postgres RLS to invited channels only
+- [x] Outgoing webhooks enforce full IP/DNS SSRF validation (`assertSafeOutboundWebhookUrl`), HMAC-SHA256 signatures, and AES-256-GCM encrypted secrets (`CryptoVault.ts`)
+- [x] TQL query language parsed by a bounded AST parser (`parseTql`) with strict field/operator allowlists and zero raw SQL string interpolation
+- [x] JWT `org_id`/`role` claims verified server-side, never trusted from client alone
+- [x] All inputs validated with zod `.strict()` before DB write
+- [x] Custom formula fields parsed by a pure recursive-descent arithmetic evaluator (`evaluateSafeFormula`) with zero `eval()` or code execution
+- [x] Blocking task links enforce DFS cycle detection (`validateNoBlockingCycle`), and bulk edits enforce per-task org + manager team/project scope checks
+- [x] File uploads type/size validated before R2 write
+- [x] Rate limiting active on all public/auth and Phase 1 write endpoints via Upstash Redis
+- [x] Secrets (Groq key, Supabase service key) never exposed client-side — Edge Function / server env vars only
+

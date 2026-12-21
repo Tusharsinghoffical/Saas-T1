@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { aiController } from "@/domains/tasks/api/aiController";
+import { handleAuthError } from "@/shared/middleware/rbacGuard";
 
 export const runtime = "nodejs";
 
@@ -19,8 +20,7 @@ async function handleWeeklySummary(request: NextRequest) {
     const authHeader = request.headers.get("authorization");
     const result = await aiController.weeklySummary(authHeader);
     return NextResponse.json(result);
-  } catch (error: any) {
-    const status = error?.statusCode || (error?.name === "UnauthorizedError" ? 401 : 500);
-    return NextResponse.json({ success: false, error: error.message }, { status });
+  } catch (error: unknown) {
+    return handleAuthError(error);
   }
 }

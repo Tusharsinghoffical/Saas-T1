@@ -1,6 +1,9 @@
 import { RequestContext } from "@/shared/types/context";
 import { PresignedUrlRequestDTO } from "../entities/Attachment";
-import { getR2PresignedPutUrl, MAX_FILE_SIZE_BYTES } from "@/infrastructure/storage/r2Storage";
+import {
+  getR2PresignedPutUrl,
+  MAX_FILE_SIZE_BYTES,
+} from "@/infrastructure/storage/r2Storage";
 import { ValidationError, NotFoundError } from "@/shared/errors/domainErrors";
 import { taskRepository, ITaskRepository } from "../repository/taskRepository";
 
@@ -29,12 +32,42 @@ export async function getPresignedUploadUrlUseCase(
     throw new NotFoundError("Task not found in your organization.");
   }
 
-  if (data.fileSize === undefined || data.fileSize === null || data.fileSize <= 0) {
+  if (
+    data.fileSize === undefined ||
+    data.fileSize === null ||
+    data.fileSize <= 0
+  ) {
     throw new ValidationError("File size must be greater than 0 bytes.");
   }
 
   if (data.fileSize > MAX_FILE_SIZE_BYTES) {
     throw new ValidationError("File exceeds 25MB limit.");
+  }
+
+  // Safe business MIME allowlist: prohibits executable/scriptable files (HTML, SVG, JS, scripts)
+  const ALLOWED_MIME_TYPES = new Set([
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/gif",
+    "application/pdf",
+    "application/msword",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.ms-excel",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.ms-powerpoint",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "text/plain",
+    "text/csv",
+    "application/zip",
+    "application/x-zip-compressed",
+  ]);
+
+  const normalizedType = (data.fileType || "").trim().toLowerCase();
+  if (!ALLOWED_MIME_TYPES.has(normalizedType)) {
+    throw new ValidationError(
+      "Unsupported file type. Allowed formats: JPEG, PNG, WEBP, GIF, PDF, Office documents, CSV, TXT, ZIP."
+    );
   }
 
   // Sanitize filename: only safe chars allowed in object key

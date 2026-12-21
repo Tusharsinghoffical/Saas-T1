@@ -1,7 +1,14 @@
-import { createClient, createAdminClient } from "@/infrastructure/supabase/supabaseServer";
+import {
+  createClient,
+  createServerDbClient,
+} from "@/infrastructure/supabase/supabaseServer";
 import { UserRole } from "@/infrastructure/supabase/database.types";
 import { RequestContext } from "@/shared/types/context";
-import { UnauthorizedError, ForbiddenError, DomainError } from "@/shared/errors/domainErrors";
+import {
+  UnauthorizedError,
+  ForbiddenError,
+  DomainError,
+} from "@/shared/errors/domainErrors";
 import { NextResponse } from "next/server";
 
 export { type RequestContext };
@@ -17,13 +24,33 @@ export class AuthError extends DomainError {
 }
 
 // In-memory cache for resolved user contexts (15s TTL) to prevent hammering Supabase auth on parallel requests
-const authContextCache = new Map<string, { context: RequestContext; expiresAt: number }>();
+const authContextCache = new Map<
+  string,
+  { context: RequestContext; expiresAt: number; tokenHash?: string }
+>();
+const tokenToUserCache = new Map<string, { userId: string; expiresAt: number }>();
+
+async function hashAccessToken(token: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(token)
+  );
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
 
 export function invalidateAuthCache(userId?: string) {
   if (userId) {
     authContextCache.delete(userId);
+    for (const [hash, entry] of tokenToUserCache.entries()) {
+      if (entry.userId === userId) {
+        tokenToUserCache.delete(hash);
+      }
+    }
   } else {
     authContextCache.clear();
+    tokenToUserCache.clear();
   }
 }
 
@@ -37,14 +64,62 @@ export async function requireAuth(): Promise<RequestContext> {
     Boolean(supabaseUrl) && !supabaseUrl.includes("your-project-ref");
 
   if (!hasSupabase) {
-    throw new UnauthorizedError("Authentication required: Supabase configuration missing.");
+    throw new UnauthorizedError(
+      "Authentication required: Supabase configuration missing."
+    );
   }
 
   const supabase = createClient();
-  const {
+  let tokenHash: string | undefined;
+
+  // Reuse verified context when the exact same access_token was verified within the last 10s
+  if (typeof supabase.auth.getSession === "function") {
+    try {
+      const sessionRes = await supabase.auth.getSession();
+      const accessToken = sessionRes?.data?.session?.access_token;
+      const expiresAtSec = sessionRes?.data?.session?.expires_at;
+      const notExpired =
+        typeof expiresAtSec !== "number" ||
+        expiresAtSec > Math.floor(Date.now() / 1000) + 15;
+      if (accessToken && notExpired) {
+        tokenHash = await hashAccessToken(accessToken);
+        const tokenEntry = tokenToUserCache.get(tokenHash);
+        const now = Date.now();
+        if (tokenEntry && tokenEntry.expiresAt > now) {
+          const cachedByToken = authContextCache.get(tokenEntry.userId);
+          if (
+            cachedByToken &&
+            cachedByToken.expiresAt > now &&
+            cachedByToken.tokenHash === tokenHash
+          ) {
+            return cachedByToken.context;
+          }
+        }
+      }
+    } catch {
+      // Fall through to remote auth verification
+    }
+  }
+
+  let {
     data: { user },
     error,
   } = await supabase.auth.getUser();
+
+  if (error || !user) {
+    try {
+      const refreshed = await supabase.auth.refreshSession();
+      if (!refreshed.error && refreshed.data?.user) {
+        user = refreshed.data.user;
+        error = null;
+        if (refreshed.data.session?.access_token) {
+          tokenHash = await hashAccessToken(refreshed.data.session.access_token);
+        }
+      }
+    } catch {
+      // Ignore refresh errors and fail closed below
+    }
+  }
 
   if (error || !user) {
     throw new UnauthorizedError("Authentication required.");
@@ -53,6 +128,13 @@ export async function requireAuth(): Promise<RequestContext> {
   // Fast L1 Memory Cache Check (0ms)
   const cached = authContextCache.get(user.id);
   if (cached && cached.expiresAt > Date.now()) {
+    if (tokenHash && !cached.tokenHash) {
+      cached.tokenHash = tokenHash;
+      tokenToUserCache.set(tokenHash, {
+        userId: user.id,
+        expiresAt: Math.min(cached.expiresAt, Date.now() + 10_000),
+      });
+    }
     return cached.context;
   }
 
@@ -61,22 +143,22 @@ export async function requireAuth(): Promise<RequestContext> {
     (user.app_metadata?.org_id as string) ||
     (user.user_metadata?.org_id as string);
 
-  let role = (
-    (user.app_metadata?.role as string) ||
+  let role = ((user.app_metadata?.role as string) ||
     (user.user_metadata?.role as string) ||
-    null
-  ) as UserRole | null;
+    null) as UserRole | null;
 
   // 2. Fallback to profiles table via regular client
   if (!orgId || !role) {
     const { data } = await supabase
       .from("profiles")
-      .select("org_id, role")
+      .select("org_id, role, deleted_at")
       .eq("id", user.id)
-      .is("deleted_at", null)
       .maybeSingle();
 
-    const profile = data as { org_id?: string; role?: string } | null;
+    const profile = data as { org_id?: string; role?: string; deleted_at?: string | null } | null;
+    if (profile?.deleted_at) {
+      throw new ForbiddenError("Your account has been deactivated.");
+    }
     if (profile?.org_id) {
       orgId = profile.org_id;
     }
@@ -85,25 +167,26 @@ export async function requireAuth(): Promise<RequestContext> {
     }
   }
 
-  // 3. Fallback to Admin Client (bypasses RLS) for edge-case lookup only
-  // SECURITY: This block ONLY reads — it never creates orgs or assigns roles.
-  // Auto-creating orgs was removed: it was a silent privilege escalation vector.
-  if (!orgId) {
+  // 3. Fallback to DB Client (service role when available, else RLS client)
+  if (!orgId || !role) {
     try {
-      const adminClient = createAdminClient();
+      const adminClient = createServerDbClient();
       const { data: prof } = await (adminClient.from("profiles") as any)
-        .select("org_id, role")
+        .select("org_id, role, deleted_at")
         .eq("id", user.id)
-        .is("deleted_at", null)
         .maybeSingle();
 
+      if (prof?.deleted_at) {
+        throw new ForbiddenError("Your account has been deactivated.");
+      }
       if (prof?.org_id) {
         orgId = prof.org_id;
-        if (prof.role) role = prof.role as UserRole;
       }
-      // If still no org, we fall through to the ForbiddenError below.
-      // Users with no org must contact their administrator or re-onboard.
+      if (prof?.role) {
+        role = prof.role as UserRole;
+      }
     } catch (adminErr) {
+      if (adminErr instanceof ForbiddenError) throw adminErr;
       console.error("[requireAuth] Admin fallback lookup failed:", adminErr);
     }
   }
@@ -127,10 +210,33 @@ export async function requireAuth(): Promise<RequestContext> {
     email: user.email || "",
   };
 
-  // Cache for 15 seconds to eliminate repeated DB lookups on parallel requests
-  authContextCache.set(user.id, { context, expiresAt: Date.now() + 15000 });
+  // Cache for 15 seconds to eliminate repeated DB lookups on parallel requests (token shortcut bounded to 10s)
+  const now = Date.now();
+  const contextExpiresAt = now + 15000;
+  authContextCache.set(user.id, {
+    context,
+    expiresAt: contextExpiresAt,
+    tokenHash,
+  });
+  if (tokenHash) {
+    tokenToUserCache.set(tokenHash, {
+      userId: user.id,
+      expiresAt: now + 10000,
+    });
+  }
 
   return context;
+}
+
+export function assertAllowedRole(
+  authContext: RequestContext,
+  allowedRoles: UserRole[]
+): void {
+  if (!allowedRoles.includes(authContext.role)) {
+    throw new ForbiddenError(
+      `Forbidden: Action requires one of [${allowedRoles.join(", ")}] roles. Current role: ${authContext.role}`
+    );
+  }
 }
 
 /**
@@ -141,13 +247,7 @@ export async function requireRole(
   allowedRoles: UserRole[]
 ): Promise<RequestContext> {
   const authContext = await requireAuth();
-
-  if (!allowedRoles.includes(authContext.role)) {
-    throw new ForbiddenError(
-      `Forbidden: Action requires one of [${allowedRoles.join(", ")}] roles. Current role: ${authContext.role}`
-    );
-  }
-
+  assertAllowedRole(authContext, allowedRoles);
   return authContext;
 }
 
@@ -167,14 +267,29 @@ export async function requireRole(
  * in an `_debug` field for easier troubleshooting.
  */
 export function handleAuthError(error: unknown) {
-  if ((error as any)?.digest === "DYNAMIC_SERVER_USAGE" || (error as any)?.message?.includes("DYNAMIC_SERVER_USAGE")) {
+  if (
+    (error as any)?.digest === "DYNAMIC_SERVER_USAGE" ||
+    (error as any)?.message?.includes("DYNAMIC_SERVER_USAGE")
+  ) {
     throw error;
   }
 
   const err = error as any;
-  const isDomainError = error instanceof DomainError || err?.name === "DomainError" || err?.name === "ValidationError" || err?.name === "UnauthorizedError" || err?.name === "ForbiddenError" || err?.name === "NotFoundError" || err?.name === "RateLimitError";
+  const isDomainError =
+    error instanceof DomainError ||
+    err?.name === "DomainError" ||
+    err?.name === "ValidationError" ||
+    err?.name === "UnauthorizedError" ||
+    err?.name === "ForbiddenError" ||
+    err?.name === "NotFoundError" ||
+    err?.name === "RateLimitError";
 
-  if (isDomainError || (typeof err?.statusCode === "number" && err.statusCode >= 400 && err.statusCode < 500)) {
+  if (
+    isDomainError ||
+    (typeof err?.statusCode === "number" &&
+      err.statusCode >= 400 &&
+      err.statusCode < 500)
+  ) {
     return NextResponse.json(
       {
         success: false,

@@ -8,6 +8,9 @@ on:
 # Zero-AWS Compliance: Strictly no AWS dependencies.
 # Uses Render for Docker runtime, Cloudflare for CDN/R2, and Supabase for PostgreSQL.
 
+permissions:
+  contents: read
+
 jobs:
   validate-and-build:
     name: Lint, Typecheck, Test & Docker Build
@@ -16,7 +19,7 @@ jobs:
 
     services:
       postgres:
-        image: postgres:15-alpine
+        image: pgvector/pgvector:pg15
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgrespassword
@@ -48,15 +51,11 @@ jobs:
       - name: Run TypeScript Typecheck
         run: npx tsc --noEmit
 
-      - name: Apply Database Migrations to Real Postgres
+      - name: Apply Master Database Schema to Real Postgres
         run: |
           sudo apt-get update && sudo apt-get install -y postgresql-client
-          echo "Bootstrapping Supabase auth schema and extensions..."
-          PGPASSWORD=postgrespassword psql -h localhost -U postgres -d postgres -f "supabase/ci_bootstrap_supabase.sql"
-          for file in $(ls supabase/migrations/*.sql | sort); do
-            echo "Applying migration: $file"
-            PGPASSWORD=postgrespassword psql -h localhost -U postgres -d postgres -f "$file"
-          done
+          echo "Applying single master database schema..."
+          PGPASSWORD=postgrespassword psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f "supabase/database.sql"
           echo "Granting table privileges to Supabase roles on migrated tables..."
           PGPASSWORD=postgrespassword psql -h localhost -U postgres -d postgres -c "GRANT ALL ON ALL TABLES IN SCHEMA public TO authenticated, anon, service_role; GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO authenticated, anon, service_role;"
         env:
@@ -68,25 +67,12 @@ jobs:
           CI: "true"
           DATABASE_URL: postgres://postgres:postgrespassword@localhost:5432/postgres
           CRON_SECRET: ci_test_cron_secret_32_chars_long
-          NEXT_PUBLIC_APP_URL: http://localhost:3000
+          NEXT_PUBLIC_APP_URL: https://saas-t1.tasqoneworkos.workers.dev
 
-      - name: Run Next.js Production Build
-        run: npm run build
+      - name: Run OpenNext Cloudflare Workers Build
+        run: npx opennextjs-cloudflare build
         env:
+          NEXT_PUBLIC_APP_URL: https://saas-t1.tasqoneworkos.workers.dev
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL || 'https://demo.supabase.co' }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'demo-anon-key' }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY || 'demo-service-key' }}
-
-      - name: Verify Docker Container Build
-        run: docker build -t tasq-one:latest .
-
-      - name: Trigger Render Deploy Hook (Optional)
-        env:
-          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
-        run: |
-          if [ -n "$RENDER_DEPLOY_HOOK_URL" ]; then
-            echo "Triggering Render automatic deployment..."
-            curl -f -X POST "$RENDER_DEPLOY_HOOK_URL"
-          else
-            echo "RENDER_DEPLOY_HOOK_URL is not configured. Skipping deploy hook."
-          fi

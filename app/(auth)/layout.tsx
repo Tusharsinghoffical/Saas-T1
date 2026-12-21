@@ -1,50 +1,69 @@
 import Link from "next/link";
 import { Logo } from "@/components/ui/Logo";
-import { ShieldCheck, Lock, Sparkles } from "lucide-react";
+import { ShieldCheck, Lock, Sparkles, ArrowLeft } from "lucide-react";
 
-export default function AuthLayout({ children }: { children: React.ReactNode }) {
+export default function AuthLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   return (
-    <div className="min-h-screen flex flex-col justify-between py-8 sm:py-12 px-4 sm:px-6 lg:px-8 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white relative overflow-hidden">
-      {/* Ambient background glow */}
+    <div className="relative flex min-h-screen flex-col justify-between overflow-x-hidden bg-[#F8FAFC] text-slate-900 dark:bg-slate-950 dark:text-white">
+      {/* Subtle architectural dot-grid & soft ambient aura */}
       <div
-        className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-5xl h-96 bg-primary/5 dark:bg-primary/10 blur-3xl pointer-events-none rounded-full"
+        className="pointer-events-none fixed inset-0 opacity-[0.45] dark:opacity-[0.15]"
+        style={{
+          backgroundImage:
+            "radial-gradient(#cbd5e1 1px, transparent 1px)",
+          backgroundSize: "24px 24px",
+        }}
+        aria-hidden="true"
+      />
+      <div
+        className="pointer-events-none fixed -top-32 left-1/2 h-[420px] w-[780px] -translate-x-1/2 rounded-full bg-gradient-to-r from-indigo-200/50 via-sky-200/40 to-violet-200/50 blur-3xl dark:from-indigo-900/30 dark:via-primary/20 dark:to-sky-900/20"
         aria-hidden="true"
       />
 
-      {/* Top Header / Logo */}
-      <div className="sm:mx-auto sm:w-full sm:max-w-md text-center relative z-10">
-        <div className="flex justify-center mb-3">
-          <Logo size="lg" href="/" />
-        </div>
-      </div>
+      {/* Clean Top Bar */}
+      <header className="relative z-10 mx-auto flex w-full max-w-6xl items-center justify-between px-5 py-5 sm:px-8">
+        <Logo size="md" href="/" priority />
+        <Link
+          href="/"
+          className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white/90 px-3.5 py-1.5 text-xs font-semibold text-slate-600 shadow-xs backdrop-blur transition hover:border-slate-300 hover:text-slate-900 dark:border-slate-800 dark:bg-slate-900/90 dark:text-slate-300 dark:hover:text-white"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          <span>Back to Home</span>
+        </Link>
+      </header>
 
-      {/* Main Auth Card */}
-      <div className="sm:mx-auto sm:w-full sm:max-w-lg relative z-10 my-auto">
-        <div className="bg-white dark:bg-slate-900 py-8 px-6 sm:py-10 sm:px-10 shadow-xl shadow-slate-900/5 dark:shadow-black/40 rounded-3xl border border-slate-200/80 dark:border-slate-800">
-          {children}
+      {/* Centered Elevated Auth Card */}
+      <main className="relative z-10 mx-auto my-auto w-full max-w-[500px] px-4 py-4 sm:px-6">
+        <div className="overflow-hidden rounded-3xl border border-slate-200/90 bg-white/95 shadow-[0_20px_60px_-15px_rgba(15,23,42,0.10)] backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95 dark:shadow-black/60">
+          <div className="h-1.5 w-full bg-gradient-to-r from-indigo-600 via-primary to-sky-500" />
+          <div className="px-6 py-7 sm:px-9 sm:py-9">{children}</div>
         </div>
-      </div>
+      </main>
 
-      {/* Trust & Security Badges Footer */}
-      <div className="sm:mx-auto sm:w-full sm:max-w-md text-center relative z-10 pt-6">
-        <div className="flex items-center justify-center gap-6 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-          <div className="flex items-center gap-1.5">
-            <Lock className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-            <span>256-Bit TLS Security</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <ShieldCheck className="w-3.5 h-3.5 text-primary" />
-            <span>Multi-Tenant RLS Isolated</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-            <span>Zero-Cost Pilot Mode</span>
-          </div>
+      {/* Minimal Trust Footer */}
+      <footer className="relative z-10 mx-auto w-full max-w-lg px-4 pb-6 pt-4 text-center">
+        <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+          <span className="inline-flex items-center gap-1.5">
+            <Lock className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+            256-Bit TLS
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <ShieldCheck className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+            Multi-Tenant RLS
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <Sparkles className="h-3.5 w-3.5 text-amber-500" />
+            Zero-Cost Pilot
+          </span>
         </div>
-        <div className="mt-3 text-[11px] text-slate-400 dark:text-slate-500">
-          © {new Date().getFullYear()} TASQ-ONE Work OS. All rights reserved.
-        </div>
-      </div>
+        <p className="mt-2 text-[11px] text-slate-400 dark:text-slate-500">
+          © {new Date().getFullYear()} TASQ-ONE Work OS
+        </p>
+      </footer>
     </div>
   );
 }

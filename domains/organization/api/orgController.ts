@@ -3,11 +3,10 @@ import { getOrgSettingsUseCase } from "../usecases/getOrgSettings";
 import { updateOrgSettingsUseCase } from "../usecases/updateOrgSettings";
 import { testSlackWebhookUseCase } from "../usecases/testSlackWebhook";
 import { recordActivityLogUseCase } from "@/domains/activity";
-import { requireAuth } from "@/shared/middleware/rbacGuard";
 
 export class OrgController {
   async getSettings() {
-    const auth = await requireAuth();
+    const auth = await requireRole(["admin", "manager", "employee"]);
     return await getOrgSettingsUseCase(auth);
   }
 
@@ -18,7 +17,13 @@ export class OrgController {
     // SSRF to arbitrary internal network endpoints. ──────────────────────
     const auth = await requireRole(["admin"]);
 
-    const { name, timezone, slack_webhook_url, slack_notifications_enabled, test } = body;
+    const {
+      name,
+      timezone,
+      slack_webhook_url,
+      slack_notifications_enabled,
+      test,
+    } = body;
 
     // Handle Test Message Action (now gated behind admin auth)
     if (test) {

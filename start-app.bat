@@ -53,11 +53,12 @@ if exist ".next" (
 echo.
 echo ======================================================================
 echo [*] Starting Next.js Development Server...
-echo [*] App URL: http://localhost:3000
+echo [*] Local Dev URL: http://localhost:3000
+echo [*] Production URL: https://saas-t1.tasqoneworkos.workers.dev
 echo ======================================================================
 echo.
 
-:: 5. Open default browser
+:: 5. Open default browser to local dev server
 start "" "http://localhost:3000"
 
 :: 6. Launch dev server using CALL to keep window open

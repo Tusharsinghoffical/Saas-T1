@@ -1,4 +1,4 @@
-import { requireAuth, requireRole } from "@/shared/middleware/rbacGuard";
+import { requireRole } from "@/shared/middleware/rbacGuard";
 import { getAdminDashboardUseCase } from "../usecases/getAdminDashboard";
 import { getManagerDashboardUseCase } from "../usecases/getManagerDashboard";
 import { getEmployeeDashboardUseCase } from "../usecases/getEmployeeDashboard";
@@ -15,7 +15,7 @@ export class DashboardController {
   }
 
   async getEmployeeDashboard() {
-    const auth = await requireAuth();
+    const auth = await requireRole(["employee", "manager", "admin"]);
     return await getEmployeeDashboardUseCase(auth);
   }
 }
