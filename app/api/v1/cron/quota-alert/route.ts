@@ -20,8 +20,12 @@ const THRESHOLD_RATIO = 0.7;
 export async function GET(req: Request) {
   try {
     const authHeader = req.headers.get("authorization");
-    const expectedHeader = `Bearer ${getEnv().CRON_SECRET}`;
-    const providedHeader = authHeader || "";
+    const cronSecret = process.env.CRON_SECRET;
+    if (!cronSecret || !authHeader) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    const expectedHeader = `Bearer ${cronSecret}`;
+    const providedHeader = authHeader;
 
     if (
       providedHeader.length !== expectedHeader.length ||
