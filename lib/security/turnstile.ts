@@ -55,12 +55,8 @@ export async function verifyTurnstileToken(
     isTestSecret ||
     isTestSite;
 
-  // In test environment or test key mode, allow predictable passing without hitting external rate limits/network
-  if (
-    isTestMode ||
-    trimmedToken === "test-turnstile-token" ||
-    trimmedToken.startsWith("1x")
-  ) {
+  // Only allow test-token bypass when actually running in test/non-prod or with test keys
+  if (isTestMode) {
     return true;
   }
 
