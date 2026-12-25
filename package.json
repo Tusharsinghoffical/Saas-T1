@@ -15,7 +15,7 @@
     "@capacitor/android": "^9.0.0",
     "@capacitor/cli": "^7.6.11",
     "@capacitor/core": "^9.0.0",
-    "@sentry/nextjs": "^10.73.0",
+    "@sentry/nextjs": "^11.29.0",
     "@supabase/ssr": "^0.12.5",
     "@supabase/supabase-js": "^2.109.0",
     "clsx": "^2.1.1",
@@ -24,11 +24,11 @@
     "posthog-js": "^1.422.5",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "sanitize-html": "2.17.7",
+    "sanitize-html": "2.18.1",
     "sharp": "^0.35.4",
     "stripe": "^22.6.1",
     "tailwind-merge": "^2.5.4",
-    "zod": "^3.23.8",
+    "zod": "^4.6.6",
     "zustand": "^4.5.5"
   },
   "devDependencies": {
